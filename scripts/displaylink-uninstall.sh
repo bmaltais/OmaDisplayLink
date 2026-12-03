@@ -23,6 +23,15 @@ case "${1:-}" in
   *) echo "Unknown option: $1" >&2; exit 2 ;;
 esac
 
+# Only early.conf is ours: other drop-ins in the directory are the administrator's and stay.
+remove_drop_in() {
+  local dir="$ETC/systemd/system/displaylink.service.d"
+  sudo rm -f "$dir/early.conf" || return 1
+  if [[ -d $dir ]]; then
+    sudo rmdir --ignore-fail-on-non-empty "$dir"
+  fi
+}
+
 remove_env_block() {
   [[ -f $ENV_FILE ]] || return 0
   grep -qE 'BEGIN (OmaDisplayLink|omarchy-setup displaylink)' "$ENV_FILE" || return 0
@@ -78,9 +87,9 @@ else
   step_skip "skipped"
 fi
 
-step "Stop the service" "Stops displaylink.service and removes the early-start drop-in."
+step "Stop the service" "Stops displaylink.service and removes its early-start drop-in (other drop-ins stay)."
 run_step "stop and disable displaylink.service" sudo systemctl disable --now displaylink.service || step_skip "the service was not there"
-run_step "remove the systemd drop-in" sudo rm -rf "$ETC/systemd/system/displaylink.service.d" || stop_flow
+run_step "remove the systemd drop-in" remove_drop_in || stop_flow
 run_step "reload systemd" sudo systemctl daemon-reload || stop_flow
 
 step "Remove the setup files" "Removes the evdi module settings and the stable GPU names."

@@ -49,7 +49,7 @@ Item {
       waitForEnd: true
       onStreamFinished: {
         try {
-          var s = JSON.parse(String(text || "{}"))
+          const s = JSON.parse(String(text || "{}"))
           root.kind = s.kind || "unconfigured"
           root.message = s.message || ""
         } catch (e) { /* keep the last state */ }
