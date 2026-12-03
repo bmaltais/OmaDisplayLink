@@ -25,6 +25,8 @@ Prefer native GPU ports when you can. Use this project when the extra screens on
 | `/etc/systemd/system/displaylink.service.d/early.conf` | Start DisplayLink after modules load |
 | `displaylink.service` | Enabled |
 
+A different file already at one of the `/etc` paths is kept beside it as `<name>.bak.<time>` first (those folders read only `*.conf` or `*.rules`, so the copy does nothing). Uninstall removes the files by name; restore a `.bak` copy by hand if it was yours.
+
 Templates for the generic files are in [`config/displaylink/`](../config/displaylink/).
 
 ## 1. Detect

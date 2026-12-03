@@ -30,7 +30,8 @@ esac
 remove_drop_in() {
   local dir="$ETC/systemd/system/displaylink.service.d"
   sudo rm -f "$dir/early.conf" || return 1
-  if [[ -d $dir ]]; then
+  # A symlinked directory is someone's own arrangement: leave it.
+  if [[ -d $dir && ! -L $dir ]]; then
     sudo rmdir --ignore-fail-on-non-empty "$dir"
   fi
 }

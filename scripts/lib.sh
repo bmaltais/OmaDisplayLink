@@ -53,10 +53,17 @@ need_sudo() {
 
 # Root cannot read some user-owned trees (FUSE mounts such as a home-directory filesystem),
 # so stage the file in /tmp before the privileged copy.
+# A different file already at DEST (the administrator's, or an older setup's) is kept as DEST.bak.<time> first:
+# modprobe.d, modules-load.d, udev and systemd read only *.conf or *.rules, so the copy is inert.
 install_file() {
-  local src="$1" dest="$2" mode="${3:-0644}" tmp
+  local src="$1" dest="$2" mode="${3:-0644}" tmp bak
   tmp="$(mktemp)"
   cp "$src" "$tmp"
+  if [[ -e $dest ]] && ! cmp -s "$tmp" "$dest"; then
+    bak="$dest.bak.$(date +%s)"
+    sudo cp -a "$dest" "$bak"
+    echo "Kept the previous $dest as $bak" >&2
+  fi
   sudo install -D -m "$mode" "$tmp" "$dest"
   rm -f "$tmp"
 }
