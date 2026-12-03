@@ -26,7 +26,7 @@ Column {
     radius: Style.cornerRadius
     readonly property color accent: Commons.Color.accent
     readonly property real luminance: 0.299 * accent.r + 0.587 * accent.g + 0.114 * accent.b
-    readonly property color onAccent: luminance > 0.55 ? Commons.Color.background : Commons.Color.foreground
+    readonly property color textOnAccent: luminance > 0.55 ? Commons.Color.background : Commons.Color.foreground
     color: mouse.pressed ? Qt.darker(accent, 1.15) : mouse.containsMouse ? Qt.lighter(accent, 1.12) : accent
     Behavior on color { ColorAnimation { duration: Style.duration(120) } }
 
@@ -38,7 +38,7 @@ Column {
         anchors.verticalCenter: parent.verticalCenter
         textFormat: Text.PlainText
         text: row.icon
-        color: fill.onAccent
+        color: fill.textOnAccent
         font.family: row.fontFamily
         font.pixelSize: Style.font.body + 2
       }
@@ -46,7 +46,7 @@ Column {
         anchors.verticalCenter: parent.verticalCenter
         textFormat: Text.PlainText
         text: row.label
-        color: fill.onAccent
+        color: fill.textOnAccent
         font.family: row.fontFamily
         font.pixelSize: Style.font.body
         font.bold: true

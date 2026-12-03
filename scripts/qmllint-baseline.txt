@@ -9,24 +9,24 @@ BarWidget.qml	import	PopupCard was not found. Did you add all imports and depend
 BarWidget.qml	import	Warnings occurred while importing module "qs.Commons":
 BarWidget.qml	import	Warnings occurred while importing module "qs.Ui":
 BarWidget.qml	inheritance-cycle	BarWidget is part of an inheritance cycle: BarWidget -> BarWidget
+BarWidget.qml	missing-property	Member "Color" not found on type "undefined"
 BarWidget.qml	type-instantiated-recursively	Type "BarWidget" can't be instantiated recursively
-BarWidget.qml	unqualified	Commons
 BarWidget.qml	unqualified	Style
 BarWidget.qml	unqualified	Util
 BarWidget.qml	unqualified	anchors
-BarWidget.qml	unqualified	button
 BarWidget.qml	unqualified	parent
 BarWidget.qml	unqualified	root
 BarWidget.qml	unresolved-type	Type BarWidget is used but it is not resolved
 BarWidget.qml	unresolved-type	Type QuietButton is used but it is not resolved
 BarWidget.qml	unresolved-type	Type anchors is used but it is not resolved
-DisplayLinkMark.qml	unqualified	Commons
+BarWidget.qml	unresolved-type	Type not found in namespace
+DisplayLinkMark.qml	missing-property	Member "Color" not found on type "undefined"
 DisplayLinkMark.qml	unqualified	Style
-PrimaryAction.qml	import	Button was not found. Did you add all imports and dependencies?
-PrimaryAction.qml	unqualified	Commons
+DisplayLinkMark.qml	unresolved-type	Type not found in namespace
+PrimaryAction.qml	missing-property	Member "Color" not found on type "undefined"
 PrimaryAction.qml	unqualified	Style
-PrimaryAction.qml	unqualified	parent
+PrimaryAction.qml	unresolved-type	Type not found in namespace
 QuietButton.qml	import	Button was not found. Did you add all imports and dependencies?
-QuietButton.qml	unqualified	Commons
+QuietButton.qml	missing-property	Member "Color" not found on type "undefined"
 QuietButton.qml	unqualified	Style
-Service.qml	block-scope-var-declaration	var declaration in block scope is hoisted to function scope Replace it with const or let to silence the warning 
+QuietButton.qml	unresolved-type	Type not found in namespace

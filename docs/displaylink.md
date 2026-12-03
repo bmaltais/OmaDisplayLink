@@ -253,7 +253,8 @@ sudo systemctl disable --now displaylink.service
 sudo rm -f /etc/modprobe.d/evdi.conf \
            /etc/modules-load.d/evdi.conf \
            /etc/udev/rules.d/99-drm-stable-names.rules
-sudo rm -rf /etc/systemd/system/displaylink.service.d
+sudo rm -f /etc/systemd/system/displaylink.service.d/early.conf
+sudo rmdir --ignore-fail-on-non-empty /etc/systemd/system/displaylink.service.d
 sudo udevadm control --reload
 sudo udevadm trigger --subsystem-match=drm
 ```
