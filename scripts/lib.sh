@@ -10,6 +10,31 @@ repo_root() {
   git -C "$here" rev-parse --show-toplevel 2>/dev/null || realpath "$here/.."
 }
 
+# Setup writes the packages it added here, so uninstall removes only those (plus displaylink, the driver itself).
+state_dir() { echo "${XDG_STATE_HOME:-$HOME/.local/state}/OmaDisplayLink"; }
+installed_record() { echo "$(state_dir)/installed-packages"; }
+
+# record_installed PKG...: add the packages to the record (kept across reinstalls).
+record_installed() {
+  local rec
+  rec="$(installed_record)"
+  mkdir -p "$(dirname "$rec")"
+  { [[ -f $rec ]] && cat "$rec"; printf '%s\n' "$@"; } | sort -u >"$rec.tmp"
+  mv "$rec.tmp" "$rec"
+}
+
+# packages_to_drop: displaylink, plus evdi-dkms only when setup installed it. Setup before 0.2.4 kept no
+# record and installed evdi-dkms unless some evdi was there already, so without a record both go, as before.
+packages_to_drop() {
+  local rec
+  rec="$(installed_record)"
+  if [[ -f $rec ]]; then
+    { echo displaylink; grep -x 'evdi-dkms' "$rec" || true; } | sort -u
+  else
+    printf '%s\n' displaylink evdi-dkms
+  fi
+}
+
 need_cmd() {
   local c
   for c in "$@"; do

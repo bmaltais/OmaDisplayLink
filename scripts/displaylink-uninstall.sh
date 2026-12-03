@@ -15,7 +15,10 @@ source "$SCRIPT_DIR/steps.sh"
 
 ETC="${OMADL_ETC:-/etc}"
 ENV_FILE="${XDG_CONFIG_HOME:-$HOME/.config}/uwsm/env-hyprland"
-STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/OmaDisplayLink"
+STATE_DIR="$(state_dir)"
+mapfile -t DROP < <(packages_to_drop)
+DROP_TEXT="${DROP[*]}"
+DROP_TEXT="${DROP_TEXT// / and }"
 
 case "${1:-}" in
   --preview) PREVIEW=1 ;;
@@ -63,7 +66,7 @@ This will, in order:
   - remove the evdi module settings and the stable GPU names (udev rule)
   - remove the OmaDisplayLink block from your Hyprland environment file (a backup is kept)
   - remove the old update hook, if an earlier release installed it
-  - remove the displaylink and evdi-dkms packages
+  - remove the displaylink package, and evdi-dkms if setup installed it
 
 Your monitor layout (monitors.lua) is left alone. DisplayLink screens go dark as soon as the
 driver is removed, and the change is complete after you log out and back in.
@@ -105,8 +108,12 @@ if ((HAS_HOOK)); then
   run_step "remove the hook" rm -f "$HOOK" || stop_flow
 fi
 
-step "Remove the packages" "Removes displaylink and evdi-dkms (the evdi kernel module stays loaded until you reboot)."
-run_step "remove displaylink and evdi-dkms" omarchy pkg drop displaylink evdi-dkms || stop_flow
+if [[ " ${DROP[*]} " == *" evdi-dkms "* ]]; then
+  step "Remove the packages" "Removes $DROP_TEXT (the evdi kernel module stays loaded until you reboot)."
+else
+  step "Remove the packages" "Removes $DROP_TEXT. Your evdi package was there before setup, so it stays."
+fi
+run_step "remove $DROP_TEXT" omarchy pkg drop "${DROP[@]}" || stop_flow
 
 echo
 if ((PREVIEW)); then
