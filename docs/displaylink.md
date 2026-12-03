@@ -263,7 +263,7 @@ sudo udevadm trigger --subsystem-match=drm
 
 Remove the `# BEGIN OmaDisplayLink` (or the older `# BEGIN omarchy-setup displaylink`) … `# END` block from `~/.config/uwsm/env-hyprland` if present (or restore the `env-hyprland.bak.*` the script made). Remove the lines under `-- Added by OmaDisplayLink displaylink-configure.sh` (or the older `-- Added by omarchy-setup displaylink-configure.sh`) from `~/.config/hypr/monitors.lua`, or restore the `monitors.lua.bak.*` backup, or run `omarchy refresh hyprland` only if you intend to reset **all** Hyprland user Lua (ask first).
 
-Packages (optional; leave out `evdi-dkms` if you had it before setup, which `~/.local/state/OmaDisplayLink/installed-packages` tells when setup made it):
+Packages (optional; leave out `evdi-dkms` if you had it before setup, setup lists what it installed in `${XDG_STATE_HOME:-~/.local/state}/OmaDisplayLink/installed-packages`):
 
 ```bash
 omarchy pkg drop displaylink evdi-dkms

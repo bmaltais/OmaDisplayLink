@@ -23,6 +23,18 @@ record_installed() {
   mv "$rec.tmp" "$rec"
 }
 
+# record_setup EVDI_WAS_THERE: what setup is about to install, written before it installs (a failed AUR build
+# can leave evdi-dkms installed; drop skips a recorded package that is not there). With an evdi already present
+# and no record yet, a file from an earlier setup means that setup (0.2.3 or older, no record) most likely
+# installed evdi-dkms: leave the record unwritten so uninstall keeps dropping it, as those releases did.
+record_setup() {
+  if (($1 == 0)); then
+    record_installed evdi-dkms displaylink
+  elif [[ -f $(installed_record) || ! -e ${OMADL_ETC:-/etc}/modprobe.d/evdi.conf ]]; then
+    record_installed displaylink
+  fi
+}
+
 # packages_to_drop: displaylink, plus evdi-dkms only when setup installed it. Setup before 0.2.4 kept no
 # record and installed evdi-dkms unless some evdi was there already, so without a record both go, as before.
 packages_to_drop() {

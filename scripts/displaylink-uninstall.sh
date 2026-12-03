@@ -112,7 +112,7 @@ fi
 if [[ " ${DROP[*]} " == *" evdi-dkms "* ]]; then
   step "Remove the packages" "Removes $DROP_TEXT (the evdi kernel module stays loaded until you reboot)."
 else
-  step "Remove the packages" "Removes $DROP_TEXT. Your evdi package was there before setup, so it stays."
+  step "Remove the packages" "Removes $DROP_TEXT. Setup did not install evdi-dkms, so uninstall leaves it."
 fi
 run_step "remove $DROP_TEXT" omarchy pkg drop "${DROP[@]}" || stop_flow
 
