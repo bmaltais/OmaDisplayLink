@@ -17,15 +17,15 @@ Prefer native GPU ports when you can. Use this project when the extra screens on
 
 | Path | Role |
 |------|------|
-| `~/.config/hypr/monitors.lua` | Only with `--apply-monitors`: appends lines for evdi outputs it does not mention yet (backup first, rolled back on config errors) |
-| `~/.config/uwsm/env-hyprland` | A marked block that resolves `AQ_DRM_DEVICES` at login, plus NVIDIA multi-GPU workarounds (must exist before Hyprland starts). The previous file is backed up before the block is replaced |
+| `~/.config/hypr/monitors.lua` | Only with `--apply-monitors`: appends lines for evdi outputs it does not mention yet (backup first, rolled back on new config errors). The plugin's setup always passes it |
+| `~/.config/uwsm/env-hyprland` | A marked block that resolves `AQ_DRM_DEVICES` at login, plus NVIDIA multi-GPU workarounds (must exist before Hyprland starts). The file is backed up before every change, and a symlinked file stays a symlink |
 | `/etc/modprobe.d/evdi.conf` | `initial_device_count` so evdi cards exist at login |
 | `/etc/modules-load.d/evdi.conf` | Load `evdi` at boot |
 | `/etc/udev/rules.d/99-drm-stable-names.rules` | Stable `/dev/dri/nvidia-gpu`, `/dev/dri/evdi0`, … (generated; not committed) |
 | `/etc/systemd/system/displaylink.service.d/early.conf` | Start DisplayLink after modules load |
-| `displaylink.service` | Enabled |
+| `displaylink.service` | Started once; not enabled (the package's udev rule starts it when a dock appears) |
 
-Setup records the contents, permissions, owner and ACL of each `/etc` file it writes, in `${XDG_STATE_HOME:-~/.local/state}/OmaDisplayLink/setup-files`. Setup writes over nothing but its own unmodified file: one that was already there, or that you changed since (contents, permissions, owner or ACL), stays as it is, and setup prints what it would have written so you can merge it yourself. Neither setup nor uninstall touches a file reached through a symlinked folder. A file that already holds what setup would write is left as it is, and is not setup's to remove. Uninstall removes a file only if its contents and access are still what setup wrote, and puts back a `<name>.omadl-orig` file that setup 0.2.4 or 0.2.5 kept when it replaced one. The `displaylink.service.d` folder is removed only if setup made it, it is empty and its access is unchanged. Any other file stays, and uninstall names it. Uninstall never removes the driver packages or disables the service (see [Undo](#undo)). The `setup-files` record stays after uninstall, so running it again leaves those files alone.
+Setup writes an `/etc` file only if nothing is at its path. It never replaces, edits or removes one, and writes nothing through a symlinked folder. A file that already holds what setup would write is left without a word; for anything else that is there, setup prints what it would have written and lists the path at the end, so you can merge it yourself. This also means a later release's changes to these files do not reach a machine that has them: remove a file you want rewritten, then run setup again. udev and systemd are reloaded only when a file was written.
 
 Templates for the generic files are in [`config/displaylink/`](../config/displaylink/).
 
@@ -69,7 +69,7 @@ What the install script does:
 
 - Installs `dkms`, `usbutils`, and headers for the **running** kernel
 - Builds `evdi-dkms` and `displaylink` from the AUR via `omarchy pkg aur add`
-- Enables and starts `displaylink.service`
+- Starts `displaylink.service` once, and says so if it cannot (for example when masked). It does not enable it: the `displaylink` package's udev rule (`/usr/lib/udev/rules.d/99-displaylink.rules`) starts it when a dock appears
 
 On a very new kernel, `evdi-dkms` may fail to compile. Then try `evdi-dkms-git` (check that it is actually newer than `evdi-dkms` first; it is not always).
 
@@ -81,9 +81,11 @@ Xorg snippets from the Arch wiki are **not** required on Wayland. Hyprland talks
 ./scripts/displaylink-configure.sh
 ```
 
+The `/etc` files are written only where nothing is there (see [Live paths](#live-paths-this-project-changes)). An env block with a `BEGIN` line but no `END` makes configure stop without touching that file.
+
 Options:
 
-- `--apply-monitors` appends `hl.monitor` lines for evdi outputs that `monitors.lua` does not mention yet, placed to the right of the existing layout at `1920x1080@60`, scale 1. Existing lines are never rewritten, so your scales, rotations, comments and `disabled = true` lines stay. It backs the file up first, runs `hyprctl reload`, and **restores the backup and exits 1** if `hyprctl configerrors` reports anything.
+- `--apply-monitors` appends `hl.monitor` lines for evdi outputs that `monitors.lua` does not mention yet, placed to the right of the existing layout at `1920x1080@60`, scale 1. Existing lines are never rewritten, so your scales, rotations, comments and `disabled = true` lines stay. It backs the file up first, runs `hyprctl reload`, and **restores the backup and exits 1** if `hyprctl configerrors` shows errors that were not there before. The plugin's setup always passes `--apply-monitors`.
 - `--no-modifiers` also exports `AQ_NO_MODIFIERS=1`. Off by default and not needed with Aquamarine 0.16.0; kept only for experiments.
 
 Without `--apply-monitors`, the script still installs udev, modprobe, systemd and the UWSM env block, and prints the lines it would add.
@@ -149,7 +151,7 @@ ERR from aquamarine ]: drm: Buffer failed to import to KMS
 Things to know:
 
 - **Older Aquamarine.** `./scripts/displaylink-gpu.sh --stale` exits 0 when DisplayLink is installed, Hyprland renders on NVIDIA and Aquamarine is older than 0.16.0. The plugin's card then offers **Update Omarchy**, unless the synced package database (`pacman -Si aquamarine`, as of the last `pacman -Sy`; no network) still lists an older Aquamarine: `--mirror-behind` exits 0 then, and the card says the Arch mirror has no 0.16.0 yet and to try again later.
-- **Earlier releases patched Aquamarine themselves** (`<ver>-1.N` rebuilt locally, plus an update hook). The plugin deletes that hook on its next status check (and `scripts/displaylink-aquamarine-patch.sh` is a stub that deletes it too, in case the old hook fires first); a hook you edited (contents, script path or permissions), or one written by a checkout elsewhere than this one or the plugin folder, is left in place; `scripts/displaylink-aquamarine-patch.sh --remove-hook` removes it, and `--stale` accepts a build that carries the fix. The patched library is replaced by Arch's package at the next `omarchy update`.
+- **Earlier releases patched Aquamarine themselves** (`<ver>-1.N` rebuilt locally, plus an update hook). Nothing removes that hook: `scripts/displaylink-aquamarine-patch.sh`, which it calls, is now a stub that does nothing. If you do not want the hook, remove it with `rm ~/.config/omarchy/hooks/post-update.d/displaylink-aquamarine.hook`. `--stale` accepts a build that carries the fix, and the patched library is replaced by Arch's package at the next `omarchy update`.
 - **Do not `IgnorePkg` Aquamarine.** Hyprland and Aquamarine are versioned together; holding it back breaks Hyprland updates.
 - **It costs CPU.** Every frame for the evdi screen is read back and copied. A tester measured about 16–20% of one core while content changes, on a small panel; a 1080p screen costs more. Measure it on your hardware.
 - `Cannot commit when a page-flip is awaiting` lines in the Hyprland log are common and have not caused visible problems.
@@ -237,32 +239,38 @@ evdi is DKMS. A new kernel often needs a rebuild:
 ./scripts/displaylink-rebuild.sh
 ```
 
-That runs `dkms autoinstall` and restarts `displaylink.service`. If the module fails to build, wait for a newer `evdi-dkms` or switch to `evdi-dkms-git` if it tracks a newer tree.
+That runs `dkms autoinstall`, which rebuilds all DKMS modules (not only evdi), and restarts `displaylink.service`. If the module fails to build, wait for a newer `evdi-dkms` or switch to `evdi-dkms-git` if it tracks a newer tree.
 
 ## Undo
 
-One command removes the settings (not the driver), step by step, after a summary and a confirmation (and `--preview` says what it would do without changing anything). It also keeps a backup of your Hyprland environment file, offers a snapshot first, and leaves `monitors.lua` alone:
+Uninstall takes the settings out of your own files, after a summary and a confirmation (`--preview` says what it would do without changing anything). It needs no password:
 
 ```bash
 ./scripts/displaylink-uninstall.sh --preview
 ./scripts/displaylink-uninstall.sh
 ```
 
-The same thing is **Uninstall** in the bar card of the Omarchy plugin. By hand, the steps are below. Check each file before removing it (keep one you wrote or changed), and afterwards rename any `<name>.omadl-orig` back to `<name>`:
+The same thing is **Uninstall** in the bar card of the Omarchy plugin. It removes the marked block from `~/.config/uwsm/env-hyprland` (and prints the backup's path) and the plugin's own state files. It deletes nothing in `/etc`, removes no package, leaves the service and the old update hook alone, and leaves `monitors.lua` alone. Run it before `omarchy plugin remove`: removing the plugin alone leaves the environment block in place.
+
+It then lists what is still there. The same by hand follows; check each file first, and keep one you wrote or setup did not:
 
 ```bash
-sudo rm -f /etc/modprobe.d/evdi.conf \
-           /etc/modules-load.d/evdi.conf \
-           /etc/udev/rules.d/99-drm-stable-names.rules
-sudo rm -f /etc/systemd/system/displaylink.service.d/early.conf
-sudo rmdir --ignore-fail-on-non-empty /etc/systemd/system/displaylink.service.d
-sudo udevadm control --reload
-sudo udevadm trigger --subsystem-match=drm
+sudo rm /etc/modprobe.d/evdi.conf
+sudo rm /etc/modules-load.d/evdi.conf
+sudo rm /etc/udev/rules.d/99-drm-stable-names.rules
+sudo rm /etc/systemd/system/displaylink.service.d/early.conf
+sudo udevadm control --reload && sudo udevadm trigger --subsystem-match=drm && sudo systemctl daemon-reload
 ```
 
-Remove the `# BEGIN OmaDisplayLink` (or the older `# BEGIN omarchy-setup displaylink`) … `# END` block from `~/.config/uwsm/env-hyprland` if present (or restore the `env-hyprland.bak.*` the script made). Remove the lines under `-- Added by OmaDisplayLink displaylink-configure.sh` (or the older `-- Added by omarchy-setup displaylink-configure.sh`) from `~/.config/hypr/monitors.lua`, or restore the `monitors.lua.bak.*` backup, or run `omarchy refresh hyprland` only if you intend to reset **all** Hyprland user Lua (ask first).
+Earlier releases may have left copies beside these files: `<name>.omadl-orig` (the file from before setup), `<name>.omadl-old.*` and `<name>.bak.*` (earlier versions) can be restored with `sudo mv -i <copy> <name>`; `<name>.omadl-new` is an unfinished write. An old update hook, if you do not want it:
 
-The driver (optional, and never done by the uninstall command; leave out whatever you had before setup or something else needs):
+```bash
+rm ~/.config/omarchy/hooks/post-update.d/displaylink-aquamarine.hook
+```
+
+Remove the `# BEGIN OmaDisplayLink` (or the older `# BEGIN omarchy-setup displaylink`) … `# END` block from `~/.config/uwsm/env-hyprland` if present (or restore an `env-hyprland.bak.*` backup). Remove the lines under `-- Added by OmaDisplayLink displaylink-configure.sh` (or the older `-- Added by omarchy-setup displaylink-configure.sh`) from `~/.config/hypr/monitors.lua`, or restore the `monitors.lua.bak.*` backup, or run `omarchy refresh hyprland` only if you intend to reset **all** Hyprland user Lua (ask first).
+
+The driver, last (after the files above, otherwise loading evdi fails at boot; leave out whatever you had before setup or something else needs):
 
 ```bash
 sudo systemctl disable --now displaylink.service

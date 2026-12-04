@@ -109,7 +109,7 @@ BarWidget {
     if (action === "relogin") return { id: "relogin", label: "Log out now", icon: icons.relogin,
       note: "Closes your session and returns to the login screen so the setup takes effect. Save your work first." }
     if (action === "reinstall") return { id: "reinstall", label: "Reinstall", icon: icons.reinstall,
-      note: "The evdi kernel module is missing for this kernel. Rebuilds it and restarts the service; asks for your password." }
+      note: "The evdi kernel module is missing for this kernel. Rebuilds all DKMS modules and restarts the service; asks for your password." }
     if (action === "update") return { id: "repair", label: "Update Omarchy", icon: icons.repair,
       note: "Aquamarine is too old to drive dock screens on NVIDIA. Runs omarchy update in a terminal and asks for your password." }
     if (action === "service") return { id: "repair", label: "Restart the DisplayLink service", icon: icons.repair,
@@ -242,7 +242,7 @@ BarWidget {
               iconText: root.icons.reinstall
               foreground: root.bar.foreground
               fontFamily: root.bar.fontFamily
-              tooltipText: "Rebuilds the evdi kernel module and restarts the DisplayLink service. Use it after a kernel update, or if the dock stopped working."
+              tooltipText: "Rebuilds all DKMS modules (evdi among them) and restarts the DisplayLink service. Use it after a kernel update, or if the dock stopped working."
               onClicked: root.run("reinstall")
             }
             QuietButton {
@@ -251,7 +251,7 @@ BarWidget {
               iconText: root.icons.uninstall
               foreground: root.bar.foreground
               fontFamily: root.bar.fontFamily
-              tooltipText: "Removes the settings setup added; the driver stays. A terminal shows each step and asks first."
+              tooltipText: "Removes the Hyprland environment block and lists the system files and driver left, with the commands. Asks first."
               onClicked: root.run("uninstall")
             }
           }

@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Rebuild evdi after a kernel / Omarchy update and restart DisplayLink.
+# `dkms autoinstall` rebuilds all DKMS modules, not only evdi.
 set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=lib.sh

@@ -51,8 +51,8 @@ emit() {
 
   echo
   echo "=== displaylink.service ==="
-  systemctl is-enabled displaylink.service 2>/dev/null || echo "not enabled"
-  systemctl is-active displaylink.service 2>/dev/null || echo "not active"
+  systemctl is-enabled displaylink.service 2>/dev/null || true
+  systemctl is-active displaylink.service 2>/dev/null || true
 
   echo
   echo "=== DRM ==="

@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Install generic DisplayLink system config and bind it to this machine.
+# A system file is written only where there is none; one that differs is left and listed at the end.
 # Usage: displaylink-configure.sh [--apply-monitors] [--no-modifiers]
 #   --apply-monitors  append hl.monitor lines for evdi outputs missing from ~/.config/hypr/monitors.lua
-#                     (never rewrites existing lines; rolls back if hyprctl configerrors is non-empty)
+#                     (never rewrites existing lines; rolls back if hyprctl configerrors shows new errors)
 #   --no-modifiers    also export AQ_NO_MODIFIERS=1 (NVIDIA workaround; can grey out native outputs)
 set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -21,9 +22,10 @@ for arg in "$@"; do
   esac
 done
 
-need_cmd sudo install python3
+need_cmd sudo python3
 need_sudo
-rm -f "$(kept_files)"
+kept_list="$(state_dir)/kept-files"
+rm -f "${kept_list:?}"
 
 pci="$(primary_gpu_pci || true)"
 tmp_rules="$(mktemp)"
@@ -41,26 +43,25 @@ tmp_rules="$(mktemp)"
   echo "KERNEL==\"card*\", KERNELS==\"evdi.1\", SUBSYSTEM==\"drm\", SUBSYSTEMS==\"platform\", SYMLINK+=\"dri/evdi1\""
 } >"$tmp_rules"
 
-install_file "$CONF/evdi.conf" /etc/modprobe.d/evdi.conf
-install_file "$CONF/evdi-modules-load.conf" /etc/modules-load.d/evdi.conf
-install_file "$tmp_rules" /etc/udev/rules.d/99-drm-stable-names.rules
-rm -f "$tmp_rules"
-make_setup_dir /etc/systemd/system/displaylink.service.d
-install_file "$CONF/displaylink-early.conf" /etc/systemd/system/displaylink.service.d/early.conf
+rules=/etc/udev/rules.d/99-drm-stable-names.rules
+put_new "$CONF/evdi.conf" /etc/modprobe.d/evdi.conf
+put_new "$CONF/evdi-modules-load.conf" /etc/modules-load.d/evdi.conf
+put_new "$tmp_rules" "$rules"
+rm -f "${tmp_rules:?}"
+put_new "$CONF/displaylink-early.conf" /etc/systemd/system/displaylink.service.d/early.conf
 
-sudo udevadm control --reload
-sudo udevadm trigger --subsystem-match=drm
-sudo systemctl daemon-reload
-sudo systemctl enable displaylink.service
-
-mkdir -p "${XDG_CONFIG_HOME:-$HOME/.config}/uwsm"
-env_file="${XDG_CONFIG_HOME:-$HOME/.config}/uwsm/env-hyprland"
-touch "$env_file"
-if [[ -s "$env_file" ]]; then
-  env_backup="$env_file.bak.$(date +%s)"
-  cp "$env_file" "$env_backup"
-  echo "Backed up $env_file to $env_backup (setup rewrites its own block)"
+# The service is not enabled: the displaylink package's udev rule starts it when a dock appears.
+if ((${#CREATED[@]})); then
+  sudo udevadm control --reload
+  if [[ " ${CREATED[*]} " == *" $rules "* ]]; then
+    sudo udevadm trigger --subsystem-match=drm
+  fi
+  sudo systemctl daemon-reload
 fi
+
+env_path="$(env_file)"
+mkdir -p "$(dirname "$env_path")"
+touch "$env_path"
 block_file="$(mktemp)"
 {
   echo "# BEGIN OmaDisplayLink"
@@ -70,30 +71,9 @@ block_file="$(mktemp)"
   fi
   echo "# END OmaDisplayLink"
 } >"$block_file"
-
-if grep -qE 'BEGIN (OmaDisplayLink|omarchy-setup displaylink)' "$env_file"; then
-  python3 - "$env_file" "$block_file" <<'PY'
-import pathlib, sys
-path, block = map(pathlib.Path, sys.argv[1:])
-text = path.read_text()
-repl = block.read_text().rstrip() + "\n"
-# The block was called "omarchy-setup displaylink" before this project was split out; replace either.
-for name in ("OmaDisplayLink", "omarchy-setup displaylink"):
-    start, end = f"# BEGIN {name}", f"# END {name}"
-    i = text.find(start)
-    j = text.find(end, i)
-    if i != -1:
-        break
-if i == -1 or j == -1:
-    raise SystemExit("marker block incomplete")
-j = j + len(end)
-path.write_text(text[:i] + repl + text[j:].lstrip("\n"))
-PY
-else
-  printf '\n%s\n' "$(cat "$block_file")" >>"$env_file"
-fi
-rm -f "$block_file"
-echo "Updated $env_file"
+edit_env_block "$env_path" "$block_file"
+rm -f "${block_file:?}"
+echo "Updated $env_path"
 
 # Prints only the hl.monitor lines for evdi outputs that monitors.lua does not mention yet.
 # Existing lines (including disabled = true) are left alone. Notes go to stderr.
@@ -171,9 +151,14 @@ if (( APPLY_MONITORS )); then
     mkdir -p "$(dirname "$monitors_file")"
     backup=""
     if [[ -f "$monitors_file" ]]; then
-      backup="$monitors_file.bak.$(date +%s)"
-      cp "$monitors_file" "$backup"
+      backup="$(mktemp "$monitors_file.bak.XXXXXX")"
+      cp -p "$monitors_file" "$backup"
       echo "Backed up to $backup"
+    fi
+    # Errors that are there already are not a reason to roll back.
+    errors_before=""
+    if command -v hyprctl >/dev/null; then
+      errors_before="$(hyprctl configerrors 2>&1 || true)"
     fi
     {
       echo
@@ -183,14 +168,16 @@ if (( APPLY_MONITORS )); then
     echo "Appended to $monitors_file"
     if command -v hyprctl >/dev/null; then
       hyprctl reload >/dev/null || true
-      errors="$(hyprctl configerrors 2>&1 || true)"
-      if [[ -n "${errors//[[:space:]]/}" ]]; then
-        echo "hyprctl reports config errors; restoring the previous monitors.lua:" >&2
+      errors="$(hyprctl configerrors 2>&1 | grep -vxF -e "$errors_before" | grep '[^[:space:]]' || true)"
+      if [[ -n "$errors" ]]; then
+        echo "hyprctl reports new config errors; restoring the previous monitors.lua:" >&2
         echo "$errors" >&2
         if [[ -n "$backup" ]]; then
           cp "$backup" "$monitors_file"
         else
-          rm -f "$monitors_file"
+          # Through a link that pointed at nothing, the append created the target; the link stays.
+          target="$(realpath -m "$monitors_file")"
+          rm -f "${target:?}"
         fi
         hyprctl reload >/dev/null || true
         exit 1
@@ -199,10 +186,12 @@ if (( APPLY_MONITORS )); then
   fi
 fi
 
-if [[ -s $(kept_files) ]]; then
+if ((${#KEPT[@]})); then
+  mkdir -p "$(state_dir)"
+  printf '%s\n' "${KEPT[@]}" >"$kept_list"
   echo
-  echo "Left as they are (not setup's, or changed since); merge by hand if the dock does not work:"
-  sed 's/^/    /' "$(kept_files)"
+  echo "Left as they are; merge by hand what is printed above if the dock does not work:"
+  sed 's/^/    /' "$kept_list"
 fi
 
 echo
