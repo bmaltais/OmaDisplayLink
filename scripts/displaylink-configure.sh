@@ -44,7 +44,7 @@ install_file "$CONF/evdi.conf" /etc/modprobe.d/evdi.conf
 install_file "$CONF/evdi-modules-load.conf" /etc/modules-load.d/evdi.conf
 install_file "$tmp_rules" /etc/udev/rules.d/99-drm-stable-names.rules
 rm -f "$tmp_rules"
-sudo mkdir -p /etc/systemd/system/displaylink.service.d
+make_setup_dir /etc/systemd/system/displaylink.service.d
 install_file "$CONF/displaylink-early.conf" /etc/systemd/system/displaylink.service.d/early.conf
 
 sudo udevadm control --reload
