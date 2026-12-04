@@ -4,7 +4,7 @@
 #   omadisplaylink status [--json|--write]   what state the dock is in (--write feeds the bar icon)
 #   omadisplaylink setup [--preview]         guided install + configure, step by step
 #   omadisplaylink reinstall [--preview]     rebuild the evdi module and restart the service
-#   omadisplaylink uninstall [--preview]     remove DisplayLink and everything setup added
+#   omadisplaylink uninstall [--preview]     remove the settings setup added (the driver stays)
 #   omadisplaylink repair                    fix what status says is wrong (asks before it does anything)
 #   omadisplaylink relogin                   log out so a finished setup takes effect
 #   omadisplaylink report                    copy a sanitized report to the clipboard
@@ -89,7 +89,7 @@ relogin_pending() {
   return 0
 }
 
-# Prints "<kind>|<action>|<message>". Kinds: unconfigured (driver not installed), pending (setup done, waiting
+# Prints "<kind>|<action>|<message>". Kinds: unconfigured (driver or settings missing), pending (setup done, waiting
 # for a login), idle (no dock plugged in), ok (dock screens active), attention (something is wrong),
 # updating (a problem seen while pacman or dkms is running, so probably not a real one).
 # The action is what the card should offer: setup, relogin, reinstall, service, update, or nothing.
@@ -116,6 +116,12 @@ compute_status() {
     else
       echo "unconfigured|setup|DisplayLink is not installed on this machine."
     fi
+    return
+  fi
+  # Uninstall leaves the driver, so the packages alone do not mean set up: without the env block, offer setup
+  # again. A dock that already shows a picture was set up some other way and is left to work.
+  if ! earlier_setup && ! dock_live; then
+    echo "unconfigured|setup|The driver is installed, but Hyprland is not set up for it."
     return
   fi
   if relogin_pending; then

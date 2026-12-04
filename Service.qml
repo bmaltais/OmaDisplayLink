@@ -5,7 +5,7 @@
 //   omarchy-shell io.github.bmaltais.omadisplaylink setup     guided install and configure
 //   omarchy-shell io.github.bmaltais.omadisplaylink repair    fix what the card says is wrong
 //   omarchy-shell io.github.bmaltais.omadisplaylink reinstall rebuild the evdi module and restart the service
-//   omarchy-shell io.github.bmaltais.omadisplaylink uninstall remove DisplayLink and the setup files
+//   omarchy-shell io.github.bmaltais.omadisplaylink uninstall remove the setup files (the driver stays)
 //   omarchy-shell io.github.bmaltais.omadisplaylink relogin   log out so a finished setup takes effect
 //   omarchy-shell io.github.bmaltais.omadisplaylink report    copy a sanitized report to the clipboard
 //   omarchy-shell io.github.bmaltais.omadisplaylink refresh   look at the dock again now

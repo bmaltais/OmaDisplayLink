@@ -25,7 +25,7 @@ Prefer native GPU ports when you can. Use this project when the extra screens on
 | `/etc/systemd/system/displaylink.service.d/early.conf` | Start DisplayLink after modules load |
 | `displaylink.service` | Enabled |
 
-Setup records the contents, permissions, owner and ACL of each `/etc` file it writes, in `${XDG_STATE_HOME:-~/.local/state}/OmaDisplayLink/setup-files`. Setup writes over nothing but its own unmodified file: one that was already there, or that you changed since (contents, permissions, owner or ACL), stays as it is, and setup prints what it would have written so you can merge it yourself. Neither setup nor uninstall touches a file reached through a symlinked folder. A file that already holds what setup would write is left as it is, and is not setup's to remove. Uninstall removes a file only if its contents and access are still what setup wrote, and puts back a `<name>.omadl-orig` file that setup 0.2.4 or 0.2.5 kept when it replaced one. The `displaylink.service.d` folder is removed only if setup made it, it is empty and its access is unchanged. Any other file stays, and uninstall names it. Packages follow the same rule: uninstall removes `displaylink` and `evdi-dkms` only if its record shows setup installed them, and stops the service only when the driver is its own. A package is recorded only once setup has seen its own install put it there, and the record lapses if pacman's log shows it was removed or installed again since. After a setup from 0.2.7 or earlier they stay; remove them with `omarchy pkg drop displaylink evdi-dkms` if you want them gone. The `setup-files` record stays after uninstall, so running it again leaves those files alone.
+Setup records the contents, permissions, owner and ACL of each `/etc` file it writes, in `${XDG_STATE_HOME:-~/.local/state}/OmaDisplayLink/setup-files`. Setup writes over nothing but its own unmodified file: one that was already there, or that you changed since (contents, permissions, owner or ACL), stays as it is, and setup prints what it would have written so you can merge it yourself. Neither setup nor uninstall touches a file reached through a symlinked folder. A file that already holds what setup would write is left as it is, and is not setup's to remove. Uninstall removes a file only if its contents and access are still what setup wrote, and puts back a `<name>.omadl-orig` file that setup 0.2.4 or 0.2.5 kept when it replaced one. The `displaylink.service.d` folder is removed only if setup made it, it is empty and its access is unchanged. Any other file stays, and uninstall names it. Uninstall never removes the driver packages or disables the service (see [Undo](#undo)). The `setup-files` record stays after uninstall, so running it again leaves those files alone.
 
 Templates for the generic files are in [`config/displaylink/`](../config/displaylink/).
 
@@ -241,7 +241,7 @@ That runs `dkms autoinstall` and restarts `displaylink.service`. If the module f
 
 ## Undo
 
-One command does all of this, step by step, after a summary and a confirmation (and `--preview` says what it would do without changing anything). It also keeps a backup of your Hyprland environment file, offers a snapshot first, and leaves `monitors.lua` alone:
+One command removes the settings (not the driver), step by step, after a summary and a confirmation (and `--preview` says what it would do without changing anything). It also keeps a backup of your Hyprland environment file, offers a snapshot first, and leaves `monitors.lua` alone:
 
 ```bash
 ./scripts/displaylink-uninstall.sh --preview
@@ -251,7 +251,6 @@ One command does all of this, step by step, after a summary and a confirmation (
 The same thing is **Uninstall** in the bar card of the Omarchy plugin. By hand, the steps are below. Check each file before removing it (keep one you wrote or changed), and afterwards rename any `<name>.omadl-orig` back to `<name>`:
 
 ```bash
-sudo systemctl disable --now displaylink.service
 sudo rm -f /etc/modprobe.d/evdi.conf \
            /etc/modules-load.d/evdi.conf \
            /etc/udev/rules.d/99-drm-stable-names.rules
@@ -263,9 +262,10 @@ sudo udevadm trigger --subsystem-match=drm
 
 Remove the `# BEGIN OmaDisplayLink` (or the older `# BEGIN omarchy-setup displaylink`) … `# END` block from `~/.config/uwsm/env-hyprland` if present (or restore the `env-hyprland.bak.*` the script made). Remove the lines under `-- Added by OmaDisplayLink displaylink-configure.sh` (or the older `-- Added by omarchy-setup displaylink-configure.sh`) from `~/.config/hypr/monitors.lua`, or restore the `monitors.lua.bak.*` backup, or run `omarchy refresh hyprland` only if you intend to reset **all** Hyprland user Lua (ask first).
 
-Packages (optional; leave out `evdi-dkms` if you had it before setup, setup lists what it installed in `${XDG_STATE_HOME:-~/.local/state}/OmaDisplayLink/confirmed-packages`):
+The driver (optional, and never done by the uninstall command; leave out whatever you had before setup or something else needs):
 
 ```bash
+sudo systemctl disable --now displaylink.service
 omarchy pkg drop displaylink evdi-dkms
 omarchy update   # if an earlier release installed a patched Aquamarine, this replaces it with the stock one
 ```

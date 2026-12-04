@@ -27,7 +27,7 @@ DisplayLink docks are not ordinary USB-C or DisplayPort docks. They send video o
 - **A bar icon and a card** that say whether the dock is working and offer the one thing to do next: set up, log out to finish, repair, reinstall or uninstall.
 - **Guided setup** in a visible terminal: numbered steps, a plain-language line for each, and a question before anything changes.
 - **On NVIDIA**, nothing extra: Aquamarine 0.16.0 and newer (Hyprland's backend library) carries the CPU-copy fallback from [hyprwm/aquamarine#279](https://github.com/hyprwm/aquamarine/pull/279) that evdi outputs need. On an older Aquamarine the card offers **Update Omarchy** (or says to try later while the Arch mirror has no 0.16.0 yet).
-- A **full undo**, a **diagnostic report** you can paste into an issue, and a **benchmark** of what the DisplayLink path costs.
+- An **uninstall** that removes the settings it wrote, a **diagnostic report** you can paste into an issue, and a **benchmark** of what the DisplayLink path costs.
 
 Everything is a plain shell script you can read, and every change has a documented undo.
 
@@ -103,7 +103,7 @@ If it turns **orange or red**, open the card: it says in a sentence what is wron
 
 ### Later: reinstall and uninstall
 
-The card's **Maintenance** row has **Reinstall** (rebuilds the evdi module and restarts the service, for after a kernel update) and **Uninstall** (removes the driver and everything setup added). Both open a terminal, list what they will do, and ask first. Uninstall leaves your `monitors.lua` alone.
+The card's **Maintenance** row has **Reinstall** (rebuilds the evdi module and restarts the service, for after a kernel update) and **Uninstall** (removes the settings setup added; the driver stays). Both open a terminal, list what they will do, and ask first. Uninstall leaves your `monitors.lua` alone.
 
 ## Manual install (command line)
 
@@ -157,7 +157,14 @@ Use **Uninstall** in the card's Maintenance row, or from a terminal:
 ./scripts/displaylink-uninstall.sh            # step by step, after a confirmation
 ```
 
-It stops the service, removes the setup files and the Hyprland environment block, removes the old update hook if an earlier release installed it, and removes the packages its record shows setup installed (after a setup from 0.2.7 or earlier, they stay). A setup file or hook you changed is kept (setup does not overwrite your files either), and a file an earlier release replaced is put back. Your `monitors.lua` is left alone. The manual steps are in [docs/displaylink.md](docs/displaylink.md#undo).
+It removes the setup files and the Hyprland environment block, and the old update hook if an earlier release installed it. A setup file or hook you changed is kept (setup does not overwrite your files either), and a file an earlier release replaced is put back. Your `monitors.lua` is left alone. The manual steps are in [docs/displaylink.md](docs/displaylink.md#undo).
+
+The driver and its service stay installed, because uninstall cannot tell whether something else now relies on them. If nothing does:
+
+```bash
+sudo systemctl disable --now displaylink.service
+omarchy pkg drop displaylink evdi-dkms
+```
 
 ## Contributing
 

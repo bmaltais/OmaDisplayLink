@@ -251,7 +251,7 @@ BarWidget {
               iconText: root.icons.uninstall
               foreground: root.bar.foreground
               fontFamily: root.bar.fontFamily
-              tooltipText: "Removes the driver and everything setup added. The dock screens go dark. A terminal shows each step and asks first."
+              tooltipText: "Removes the settings setup added; the driver stays. A terminal shows each step and asks first."
               onClicked: root.run("uninstall")
             }
           }

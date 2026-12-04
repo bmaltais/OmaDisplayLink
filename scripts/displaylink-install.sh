@@ -25,13 +25,12 @@ fi
 
 omarchy pkg add dkms usbutils ${header_pkg:-}
 
-# What was here before setup is not ours: install_recorded records only what it sees this run install.
 # pacman -Q also answers for a package that provides evdi-dkms (evdi-dkms-git does).
 if pacman -Q evdi-dkms >/dev/null 2>&1; then
-  install_recorded displaylink
+  omarchy pkg aur add displaylink
 else
   echo "Building evdi-dkms and displaylink from the AUR (this can take a minute)…"
-  install_recorded evdi-dkms displaylink
+  omarchy pkg aur add evdi-dkms displaylink
 fi
 
 need_sudo
