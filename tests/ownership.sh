@@ -36,17 +36,19 @@ fresh; put; take
 check "our own file is removed" "(none)" "$(content "$dest")"
 
 fresh; echo admin >"$dest"; put
-check "setup replaces a file that was there" ours "$(content "$dest")"
+check "setup leaves a file that was there" admin "$(content "$dest")"
 take
-check "uninstall puts it back" admin "$(content "$dest")"
+check "and uninstall leaves it too" admin "$(content "$dest")"
+
+# What 0.2.4 and 0.2.5 left after replacing a file: ours at DEST, the original beside it.
+fresh; put; echo admin >"$dest.omadl-orig"; take
+check "an original an earlier release kept is put back" admin "$(content "$dest")"
 
 fresh; put; echo edited >"$dest"; take
 check "a file edited after setup stays" edited "$(content "$dest")"
 
-fresh; echo admin >"$dest"; put; echo edited >"$dest"; put
-check "setup again keeps the later edit beside it" edited "$(cat "$dest".bak.*)"
-take
-check "and uninstall restores the first original" admin "$(content "$dest")"
+fresh; put; echo edited >"$dest"; put
+check "setup again leaves a file edited since" edited "$(content "$dest")"
 
 fresh; put; echo newer >"$work/template"; put
 check "our unmodified older file is replaced without a copy" "evdi.conf" "$(ls "$work/etc")"
@@ -59,7 +61,7 @@ fresh; old_setup; echo ours >"$dest"; put; take
 check "identical file from an earlier setup: removed" "(none)" "$(content "$dest")"
 
 fresh; echo admin >"$dest"; put; take; put; take
-check "setup after an uninstall still restores the original" admin "$(content "$dest")"
+check "a file that was there survives setup, uninstall, setup, uninstall" admin "$(content "$dest")"
 
 fresh; echo ours >"$dest"; put; take; take
 check "uninstall run twice keeps the identical file it put back" ours "$(content "$dest")"
@@ -70,16 +72,19 @@ check "setup after an interrupted uninstall still keeps it" ours "$(content "$de
 fresh; put; echo edited >"$dest"; take; put; take
 check "a kept file survives a later setup and uninstall" edited "$(content "$dest")"
 
-fresh; echo admin >"$dest"; put; rm "$dest"; take
+fresh; echo admin >"$dest.omadl-orig"; record_file "$dest" -; take
 check "an interrupted restore is finished on the next run" admin "$(content "$dest")"
 
 fresh; echo ours >"$work/etc/target"; ln -s target "$dest"; put; take
 check "a symlink to an identical file is put back" target "$(readlink "$dest")"
 
 fresh; echo ours >"$dest"; take
+check "no setup ever ran: an identical file stays" ours "$(content "$dest")"
+
+fresh; old_setup; echo ours >"$dest"; take
 check "no record (setup 0.2.3 or older), same as shipped: removed" "(none)" "$(content "$dest")"
 
-fresh; echo edited >"$dest"; take
+fresh; old_setup; echo edited >"$dest"; take
 check "no record, different: stays" edited "$(content "$dest")"
 
 fresh; echo target >"$work/etc/target"; ln -s target "$dest"; take
@@ -91,10 +96,10 @@ generated() {
   echo 'KERNEL=="card*", KERNELS=="0000:01:00.0", SUBSYSTEM=="drm", SUBSYSTEMS=="pci", SYMLINK+="dri/nvidia-gpu"'
   echo 'KERNEL=="card*", KERNELS=="evdi.0", SUBSYSTEM=="drm", SUBSYSTEMS=="platform", SYMLINK+="dri/evdi0"'
 }
-fresh; generated >"$rules"; remove_setup_file "$rules" >/dev/null
+fresh; old_setup; generated >"$rules"; remove_setup_file "$rules" >/dev/null
 check "no record, generated udev rule: removed" "(none)" "$(content "$rules")"
 
-fresh; { generated; echo '# mine'; } >"$rules"; remove_setup_file "$rules" >/dev/null
+fresh; old_setup; { generated; echo '# mine'; } >"$rules"; remove_setup_file "$rules" >/dev/null
 check "no record, udev rule with an added line: stays" "# mine" "$(tail -n1 "$rules")"
 
 fresh; old_setup; generated >"$rules"; install_file "$work/template" "$rules" 2>/dev/null; remove_setup_file "$rules" >/dev/null
@@ -141,16 +146,16 @@ take
 check "and uninstall still keeps the file" 600 "$(mode "$dest")"
 
 fresh; put; chmod 600 "$dest"; echo newer >"$work/template"; put
-check "setup with new contents keeps a copy with that permission" 600 "$(mode "$(echo "$dest".bak.*)")"
+check "setup with new contents leaves that file and its permission" "ours 600" "$(content "$dest") $(mode "$dest")"
 echo ours >"$work/template"
 
 fresh; echo admin >"$dest"; chmod 640 "$dest"; put; take
-check "the original comes back with its permission" 640 "$(mode "$dest")"
+check "a file that was there keeps its permission" 640 "$(mode "$dest")"
 
 fresh; echo ours >"$dest"; chmod 600 "$dest"; old_setup; put; take
 check "earlier setup, permission changed since: stays" 600 "$(mode "$dest")"
 
-fresh; echo ours >"$dest"; chmod 600 "$dest"; take
+fresh; old_setup; echo ours >"$dest"; chmod 600 "$dest"; take
 check "no record, permission changed: stays" 600 "$(mode "$dest")"
 
 fresh; put; setfacl -m u:0:rw "$dest"; take
@@ -164,7 +169,24 @@ take_024() { sum=$(recorded_sum "$dest"); echo "${sum%%:*} $dest" >"$(files_reco
 fresh; put; take_024
 check "0.2.4 record, default access: removed" "(none)" "$(content "$dest")"
 
+fresh; put; setfacl -m u:0:rw "$dest"; echo newer >"$work/template"; put
+check "new contents never replace a file whose ACL changed" ours "$(content "$dest")"
+echo ours >"$work/template"
+
+fresh; echo admin >"$dest"; put
+check "a kept file is named for the end of setup" "$dest" "$(content "$(kept_files)")"
+
 dir=$work/etc/service.d
+linked() { fresh; mkdir "$work/etc/real"; ln -s real "$dir"; }
+linked; install_file "$work/template" "$dir/early.conf" 2>/dev/null
+check "setup writes nothing through a symlinked folder" "(none)" "$(content "$dir/early.conf")"
+linked; echo ours >"$dir/early.conf"; remove_setup_file "$dir/early.conf" "$work/template" >/dev/null
+check "uninstall removes nothing through a symlinked folder" ours "$(content "$dir/early.conf")"
+linked; echo admin >"$dir/early.conf.omadl-orig"; echo ours >"$dir/early.conf"; remove_setup_file "$dir/early.conf" "$work/template" >/dev/null
+check "nor restores through one" ours "$(content "$dir/early.conf")"
+mkdir "$work/etc/real/sub"; echo ours >"$work/etc/real/sub/f"; remove_setup_file "$dir/sub/f" "$work/template" >/dev/null
+check "a symlink higher up counts too" ours "$(content "$dir/sub/f")"
+
 fresh; make_setup_dir "$dir"; remove_setup_dir "$dir"
 check "a folder setup made is removed" "(none)" "$(mode "$dir")"
 

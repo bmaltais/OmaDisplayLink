@@ -282,6 +282,11 @@ cmd_setup() {
     echo "Preview only: nothing was changed."
     return 0
   fi
+  local kept="${XDG_STATE_HOME:-$HOME/.local/state}/OmaDisplayLink/kept-files"
+  if ((!SIMULATE)) && [[ -s $kept ]]; then
+    echo "  ! Setup left these files as they are; the dock may not work until you merge what it printed above:"
+    sed 's/^/      /' "$kept"
+  fi
   if ((SIMULATE)); then
     # The demo's card follows the flow: setup done, waiting for a login.
     printf 'pending\nrelogin\n' >"$DEMO_FILE"

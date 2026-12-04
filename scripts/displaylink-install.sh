@@ -25,15 +25,18 @@ fi
 
 omarchy pkg add dkms usbutils ${header_pkg:-}
 
-# pacman -Q also answers for a package that provides evdi-dkms (evdi-dkms-git does).
-if ! pacman -Q evdi-dkms >/dev/null 2>&1; then
-  record_setup 0
+# What was here before setup is not ours: uninstall leaves it. pacman -Q also answers for a package that
+# provides evdi-dkms (evdi-dkms-git does).
+had_evdi=0
+had_driver=0
+pacman -Q evdi-dkms >/dev/null 2>&1 && had_evdi=1
+pacman -Q displaylink >/dev/null 2>&1 && had_driver=1
+record_setup "$had_evdi" "$had_driver"
+if ((had_evdi)); then
+  omarchy pkg aur add displaylink
+else
   echo "Building evdi-dkms and displaylink from the AUR (this can take a minute)…"
   omarchy pkg aur add evdi-dkms displaylink
-else
-  # An evdi that was here before setup is not ours: uninstall leaves it.
-  record_setup 1
-  omarchy pkg aur add displaylink
 fi
 
 need_sudo
