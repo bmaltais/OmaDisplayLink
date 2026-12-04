@@ -14,6 +14,7 @@ state_dir() { echo "${XDG_STATE_HOME:-$HOME/.local/state}/OmaDisplayLink"; }
 
 # The env block is what configure writes outside /etc, so it says an earlier setup ran here.
 env_file() { echo "${XDG_CONFIG_HOME:-$HOME/.config}/uwsm/env-hyprland"; }
+monitors_file() { echo "${XDG_CONFIG_HOME:-$HOME/.config}/hypr/monitors.lua"; }
 earlier_setup() {
   grep -qsE '^# BEGIN (OmaDisplayLink|omarchy-setup displaylink)' "$(env_file)"
 }
@@ -38,6 +39,18 @@ need_sudo() {
 # replaced or removed. Appends DEST to CREATED when written, or to KEPT when something else is in the way.
 CREATED=()
 KEPT=()
+# What is left for the user to merge by hand; configure saves it for setup's last step to show again.
+MERGE=""
+
+# leave_alone DEST WHY FILE: DEST stays as it is; print what setup would have written (FILE's contents).
+leave_alone() {
+  local text
+  text="Left $1 alone: $2. Setup would have written:"$'\n'"$(sed 's/^/    /' "$3")"
+  KEPT+=("$1")
+  MERGE+="$text"$'\n'
+  echo "$text" >&2
+}
+
 put_new() {
   local src="$1" dest="$2" dir stage tmp why="" rc=0
   dir="$(dirname -- "$dest")"
@@ -64,71 +77,29 @@ put_new() {
     fi
     sudo rm -f -- "${tmp:?}" || rc=1
   fi
-  if [[ -n $why ]]; then
-    KEPT+=("$dest")
-    echo "Left $dest alone: $why. Setup would have written:" >&2
-    sed 's/^/    /' "$stage" >&2
-  fi
+  [[ -z $why ]] || leave_alone "$dest" "$why" "$stage"
   rm -f -- "${stage:?}"
   return "$rc"
 }
 
-# edit_env_block FILE [BLOCK]: replace FILE's marked block with the contents of BLOCK (appending it if
-# there is none), or remove it when BLOCK is not given. FILE is backed up first and written atomically
-# through any symlink. A BEGIN without its END fails and changes nothing.
-edit_env_block() {
-  local file="$1" block="${2:-}" backup=""
+# append_env_block FILE BLOCK: append the contents of BLOCK to FILE, creating it if absent, unless FILE
+# already has a marked block. Appending keeps the file's inode, ACL and any symlink. FILE is never
+# rewritten: a block that differs is left for the user to merge.
+append_env_block() {
+  local file="$1" block current sep=""
+  block="$(cat -- "$2")" || return 1
+  if grep -qsE '^# BEGIN (OmaDisplayLink|omarchy-setup displaylink)' "$file"; then
+    current="$(sed -nE '/^# BEGIN (OmaDisplayLink|omarchy-setup displaylink)/,/^# END (OmaDisplayLink|omarchy-setup displaylink)/p' "$file")"
+    [[ $current == "$block" ]] || leave_alone "$file" "it already has a block that differs" "$2"
+    return 0
+  fi
   if [[ -s $file ]]; then
-    backup="$(mktemp "$file.bak.XXXXXX")" && cp -p -- "$file" "$backup" || return 1
+    sep=$'\n'
+    # The last line may have no newline; the block must not be glued to it.
+    [[ -z $(tail -c1 -- "$file") ]] || sep=$'\n\n'
   fi
-  if ! python3 - "$file" "$block" <<'PY'; then
-import os, re, stat, sys, tempfile
-
-path, block_file = os.path.realpath(sys.argv[1]), sys.argv[2]
-
-def read(name):
-    with open(name, newline="", errors="surrogateescape") as f:
-        return f.read()
-
-block = read(block_file).rstrip("\n") + "\n" if block_file else ""
-out, inside, placed = [], None, False
-for line in read(path).splitlines(keepends=True):
-    m = re.match(r"# (BEGIN|END) (OmaDisplayLink|omarchy-setup displaylink)\b", line)
-    if m and m[1] == "BEGIN":
-        if inside:
-            break
-        inside = m[2]
-        if block and not placed:
-            out.append(block)
-            placed = True
-        elif not block and out and not out[-1].strip():
-            out.pop()  # the blank line setup put before the block
-    elif m and m[2] == inside:
-        inside = None
-    elif not inside:
-        out.append(line)
-if inside:
-    sys.exit(f"{sys.argv[1]}: BEGIN {inside} has no END; fix the block by hand. Nothing was changed.")
-text = "".join(out)
-if block and not placed:
-    if text and not text.endswith("\n"):
-        text += "\n"
-    text += "\n" + block
-
-fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path), prefix="." + os.path.basename(path) + ".")
-try:
-    with os.fdopen(fd, "w", newline="", errors="surrogateescape") as f:
-        f.write(text)
-    os.chmod(tmp, stat.S_IMODE(os.stat(path).st_mode))
-    os.replace(tmp, path)
-except BaseException:
-    os.unlink(tmp)
-    raise
-PY
-    [[ -z $backup ]] || rm -f -- "${backup:?}"
-    return 1
-  fi
-  [[ -z $backup ]] || echo "Backed up $file to $backup"
+  mkdir -p -- "$(dirname -- "$file")" && printf '%s%s\n' "$sep" "$block" >>"$file" || return 1
+  echo "Added the OmaDisplayLink block to $file"
 }
 
 # The update hook releases before 0.2.0 installed. Nothing removes it: uninstall and the docs name it.

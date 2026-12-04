@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Tests that setup writes a system file only where there is none, that uninstall deletes nothing there,
-# and the env block edits, in a temporary HOME, state and /etc. sudo is stubbed: nothing is privileged.
+# Tests that setup writes a system file only where there is none, that the env block is only appended, and
+# that uninstall changes no file of the user's, in a temporary HOME, state and /etc. sudo is stubbed: nothing is privileged.
 set -uo pipefail
 
 repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
@@ -62,44 +62,68 @@ put "$dir/failing.conf"
 check "a real failure fails, leaving nothing behind" "1 dangling.conf early.conf" "$? $(ls -A "$dir" | paste -sd" ")"
 sudo() { "$@"; }
 
-# Uninstall: a setup file, one of each leftover, the env block behind a symlink, state files and the old hook.
-mkdir -p "$OMADL_ETC/modprobe.d" "$XDG_STATE_HOME/OmaDisplayLink" "$(dirname "$(legacy_hook)")"
-touch "$OMADL_ETC/modprobe.d/evdi.conf"{,.omadl-orig,.omadl-old.1,.omadl-new,.bak.1}
-touch "$XDG_STATE_HOME/OmaDisplayLink/"{setup-files,mine} "$(legacy_hook)"
+# The env block: appended where there is none, otherwise nothing is written.
 env=$(env_file)
-printf 'before\n\n# BEGIN OmaDisplayLink\nexport X=1\n# END OmaDisplayLink\nafter\n' >"$work/dotfile"
-cp "$work/dotfile" "$work/original"
+printf '# BEGIN OmaDisplayLink\nnew\n# END OmaDisplayLink\n' >"$work/block"
+append() { KEPT=() MERGE=""; append_env_block "$env" "$work/block" >/dev/null 2>&1; }
+same() { cmp -s "$1" "$2" && echo yes || echo no; }
+
+append
+check "an absent env file is created with the block" "0 yes" "$? $(same "$env" "$work/block")"
+append
+check "an identical block: nothing written, nothing to say" "yes 0" "$(same "$env" "$work/block") ${#KEPT[@]}"
+
+printf 'mine' >"$work/dotfile"
 chmod 640 "$work/dotfile"
+rm -f -- "${env:?}"
 ln -s "$work/dotfile" "$env"
-snapshot() { find "$OMADL_ETC" -printf '%p %y %s %m\n' | sort; }
-etc_before=$(snapshot)
+inode=$(stat -c %i "$work/dotfile")
+append
+check "appended after a last line without a newline" "$(printf 'mine\n\n%s' "$(cat "$work/block")")" "$(cat "$env")"
+check "the env symlink, inode and mode stay" "$work/dotfile $inode 640" "$(readlink "$env") $(stat -c '%i %a' "$work/dotfile")"
+
+for begin in 'OmaDisplayLink' 'omarchy-setup displaylink'; do
+  printf 'before\n# BEGIN %s\nexport X=1\n# END %s\nafter' "$begin" "$begin" >"$work/dotfile"
+  cp "$work/dotfile" "$work/original"
+  append
+  check "a differing $begin block stays byte for byte and is listed" "yes 1" "$(same "$work/dotfile" "$work/original") ${#KEPT[@]}"
+  check "and what setup would write is kept to show again" 1 "$(grep -c '^    # BEGIN OmaDisplayLink$' <<<"$MERGE")"
+done
+printf '# BEGIN OmaDisplayLink\nkeep\n' >"$work/dotfile"
+cp "$work/dotfile" "$work/original"
+append
+check "BEGIN without END: nothing written" "yes 1" "$(same "$work/dotfile" "$work/original") ${#KEPT[@]}"
+
+rm -f -- "${env:?}"
+mkdir "$env"
+append
+check "a failed append fails" 1 $?
+rmdir "$env"
+ln -s "$work/dotfile" "$env"
+
+# Uninstall: a setup file, one of each leftover, the user's files, state files and the old hook.
+mkdir -p "$OMADL_ETC/modprobe.d" "$XDG_STATE_HOME/OmaDisplayLink" "$XDG_CONFIG_HOME/hypr" "$(dirname "$(legacy_hook)")"
+touch "$OMADL_ETC/modprobe.d/evdi.conf"{,.omadl-orig,.omadl-old.1,.omadl-new,.bak.1}
+touch "$XDG_STATE_HOME/OmaDisplayLink/"{setup-files,to-merge,mine} "$(legacy_hook)"
+printf '%s\n' '-- Added by OmaDisplayLink displaylink-configure.sh' 'hl.monitor({ output = "DVI-I-1" })' >"$(monitors_file)"
+snapshot() { find "$OMADL_ETC" "$XDG_CONFIG_HOME" -printf '%p %y %i %s %m %T@\n' | sort; cat "$env" "$(monitors_file)"; }
+before=$(snapshot)
 "$repo/scripts/displaylink-uninstall.sh" --preview >/dev/null
-check "preview changes nothing" yes "$(cmp -s "$work/dotfile" "$work/original" && [[ -e $XDG_STATE_HOME/OmaDisplayLink/setup-files ]] && echo yes)"
+check "preview succeeds and changes nothing" "0 yes" "$? $([[ $(snapshot) == "$before" && -e $XDG_STATE_HOME/OmaDisplayLink/setup-files ]] && echo yes)"
 out=$("$repo/scripts/displaylink-uninstall.sh")
 check "uninstall succeeds" 0 $?
-check "uninstall deletes nothing under /etc" "$etc_before" "$(snapshot)"
+check "uninstall changes no user or /etc file" "$before" "$(snapshot)"
 check "and uses no sudo" no "$([[ -e $work/sudo-calls ]] && echo yes || echo no)"
-check "the block is removed" "$(printf 'before\nafter')" "$(cat "$env")"
-check "the env symlink and the mode stay" "$work/dotfile 640" "$(readlink "$env") $(stat -c %a "$work/dotfile")"
-backups=("$env".bak.*)
-check "the backup holds the old file, and is named" yes "$(cmp -s "${backups[0]}" "$work/original" && grep -qF "${backups[0]}" <<<"$out" && echo yes)"
+check "it says what to delete by hand" 2 "$(grep -cE "^Delete the (block|hl.monitor lines) " <<<"$out")"
 check "only the plugin's state files go" mine "$(ls "$XDG_STATE_HOME/OmaDisplayLink")"
 check "commands: remove the setup file, restore only .omadl-orig" 2 "$(grep -cE '^  sudo (rm|mv -i) ' <<<"$out")"
 check "the other copies are listed without a command" 3 "$(grep -cE '^  /.*evdi\.conf\.(omadl-old\.1|omadl-new|bak\.1)$' <<<"$out")"
 check "the old hook stays and is named" yes "$([[ -e $(legacy_hook) ]] && grep -qF "rm $(legacy_hook)" <<<"$out" && echo yes)"
 
-for b in "${backups[@]}"; do rm -f -- "${b:?}"; done
-printf '# BEGIN OmaDisplayLink\nkeep\n' >"$work/dotfile"
-cp "$work/dotfile" "$work/original"
-edit_env_block "$env" >/dev/null 2>&1
-check "BEGIN without END fails" 1 $?
-check "and changes nothing" "yes no" "$(cmp -s "$work/dotfile" "$work/original" && echo yes) $(compgen -G "$env.bak.*" >/dev/null && echo yes || echo no)"
-
-printf '# BEGIN OmaDisplayLink\nnew\n# END OmaDisplayLink\n' >"$work/block"
-printf 'mine' >"$work/dotfile"
-edit_env_block "$env" "$work/block" >/dev/null
-edit_env_block "$env" "$work/block" >/dev/null
-check "the block is appended once, then replaced in place" "$(printf 'mine\n\n# BEGIN OmaDisplayLink\nnew\n# END OmaDisplayLink')" "$(cat "$env")"
+printf 'mine\n' >"$work/dotfile"
+: >"$(monitors_file)"
+out=$("$repo/scripts/displaylink-uninstall.sh")
+check "nothing of ours in the user's files: nothing to delete there" 0 "$(grep -cE "^Delete the " <<<"$out")"
 
 "$repo/scripts/displaylink-aquamarine-patch.sh" --remove-hook 2>/dev/null
 check "the old hook's script removes nothing" "0 yes" "$? $([[ -e $(legacy_hook) ]] && echo yes)"
