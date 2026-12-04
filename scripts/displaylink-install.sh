@@ -25,10 +25,14 @@ fi
 
 omarchy pkg add dkms usbutils ${header_pkg:-}
 
-if ! pacman -Q evdi-dkms >/dev/null 2>&1 && ! pacman -Q evdi-dkms-git >/dev/null 2>&1; then
+# pacman -Q also answers for a package that provides evdi-dkms (evdi-dkms-git does).
+if ! pacman -Q evdi-dkms >/dev/null 2>&1; then
+  record_setup 0
   echo "Building evdi-dkms and displaylink from the AUR (this can take a minute)…"
   omarchy pkg aur add evdi-dkms displaylink
 else
+  # An evdi that was here before setup is not ours: uninstall leaves it.
+  record_setup 1
   omarchy pkg aur add displaylink
 fi
 

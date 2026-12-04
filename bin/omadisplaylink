@@ -25,6 +25,8 @@ NOTIFIED_FILE="$STATE_DIR/notified-dock"
 DEMO_FILE="$HOME/.config/OmaDisplayLink/demo" # $HOME only: a session sets HOME, not always XDG_CONFIG_HOME
 demo() { [[ -r $DEMO_FILE ]]; }
 
+# shellcheck source=../scripts/lib.sh
+source "$SCRIPTS/lib.sh"
 # shellcheck source=../scripts/steps.sh
 source "$SCRIPTS/steps.sh"
 
@@ -106,8 +108,8 @@ compute_status() {
     return
   fi
   # Earlier releases installed an update hook that called the Aquamarine patch script. The script is gone,
-  # so the hook would only notify "script is missing" after every omarchy update.
-  rm -f "$HOME/.config/omarchy/hooks/post-update.d/displaylink-aquamarine.hook"
+  # so the hook would only notify "script is missing" after every omarchy update. An edited hook stays.
+  remove_legacy_hook
   if ! pacman -Q evdi-dkms displaylink >/dev/null 2>&1; then
     if dock_attached; then
       echo "unconfigured|setup|A DisplayLink dock is plugged in, but the driver is not installed."

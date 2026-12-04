@@ -145,9 +145,8 @@ Also check your monitor's input source before debugging further: a healthy dock 
 
 ## Update safety
 
-- On NVIDIA, dock screens need Aquamarine 0.16.0 or newer. Arch ships it, so `omarchy update` is all it takes; `displaylink-gpu.sh --stale` says whether this machine is behind. Earlier releases carried their own patched Aquamarine and an update hook; the plugin removes that hook, and the next `omarchy update` replaces the patched library.
+- On NVIDIA, dock screens need Aquamarine 0.16.0 or newer. Arch ships it, so `omarchy update` is all it takes; `displaylink-gpu.sh --stale` says whether this machine is behind. Earlier releases carried their own patched Aquamarine and an update hook; the plugin removes that hook (unless you edited it), and the next `omarchy update` replaces the patched library.
 - After a kernel update, if the dock stops working, the card says the evdi module is missing and offers **Reinstall** (command line: `./scripts/displaylink-rebuild.sh`).
-- Once upstream merges the fix and Arch ships it, remove the hook and use the stock package (steps in the guide).
 
 ## Uninstall
 
@@ -158,7 +157,7 @@ Use **Uninstall** in the card's Maintenance row, or from a terminal:
 ./scripts/displaylink-uninstall.sh            # step by step, after a confirmation
 ```
 
-It stops the service, removes the setup files and the Hyprland environment block, removes the old update hook if an earlier release installed it, and removes the packages. Your `monitors.lua` is left alone. The manual steps are in [docs/displaylink.md](docs/displaylink.md#undo).
+It stops the service, removes the setup files and the Hyprland environment block, removes the old update hook if an earlier release installed it, and removes the packages. A setup file or hook you changed is kept, and a file setup replaced is put back. Your `monitors.lua` is left alone. The manual steps are in [docs/displaylink.md](docs/displaylink.md#undo).
 
 ## Contributing
 

@@ -25,6 +25,8 @@ Prefer native GPU ports when you can. Use this project when the extra screens on
 | `/etc/systemd/system/displaylink.service.d/early.conf` | Start DisplayLink after modules load |
 | `displaylink.service` | Enabled |
 
+Setup records the checksum of each `/etc` file it writes, in `${XDG_STATE_HOME:-~/.local/state}/OmaDisplayLink/setup-files`. A file that was already at one of those paths before the first setup is kept beside it as `<name>.omadl-orig` first, and a file you edited after setup is kept as `<name>.bak.<time>` when setup runs again (those folders read only `*.conf` or `*.rules`, so the copies do nothing). Uninstall removes a file only if it is still what setup wrote, then puts the `.omadl-orig` file back. Any other file stays, and uninstall names it. The `setup-files` record stays after uninstall, so running it again leaves those files alone.
+
 Templates for the generic files are in [`config/displaylink/`](../config/displaylink/).
 
 ## 1. Detect
@@ -147,7 +149,7 @@ ERR from aquamarine ]: drm: Buffer failed to import to KMS
 Things to know:
 
 - **Older Aquamarine.** `./scripts/displaylink-gpu.sh --stale` exits 0 when DisplayLink is installed, Hyprland renders on NVIDIA and Aquamarine is older than 0.16.0. The plugin's card then offers **Update Omarchy**, unless the synced package database (`pacman -Si aquamarine`, as of the last `pacman -Sy`; no network) still lists an older Aquamarine: `--mirror-behind` exits 0 then, and the card says the Arch mirror has no 0.16.0 yet and to try again later.
-- **Earlier releases patched Aquamarine themselves** (`<ver>-1.N` rebuilt locally, plus an update hook). The plugin deletes that hook on its next status check (and `scripts/displaylink-aquamarine-patch.sh` is a stub that deletes it too, in case the old hook fires first), and `--stale` accepts a build that carries the fix. The patched library is replaced by Arch's package at the next `omarchy update`.
+- **Earlier releases patched Aquamarine themselves** (`<ver>-1.N` rebuilt locally, plus an update hook). The plugin deletes that hook on its next status check (and `scripts/displaylink-aquamarine-patch.sh` is a stub that deletes it too, in case the old hook fires first); a hook you edited is left in place, and `--stale` accepts a build that carries the fix. The patched library is replaced by Arch's package at the next `omarchy update`.
 - **Do not `IgnorePkg` Aquamarine.** Hyprland and Aquamarine are versioned together; holding it back breaks Hyprland updates.
 - **It costs CPU.** Every frame for the evdi screen is read back and copied. A tester measured about 16–20% of one core while content changes, on a small panel; a 1080p screen costs more. Measure it on your hardware.
 - `Cannot commit when a page-flip is awaiting` lines in the Hyprland log are common and have not caused visible problems.
@@ -246,7 +248,7 @@ One command does all of this, step by step, after a summary and a confirmation (
 ./scripts/displaylink-uninstall.sh
 ```
 
-The same thing is **Uninstall** in the bar card of the Omarchy plugin. By hand, the steps are:
+The same thing is **Uninstall** in the bar card of the Omarchy plugin. By hand, the steps are below. Check each file before removing it (keep one you wrote or changed), and afterwards rename any `<name>.omadl-orig` back to `<name>`:
 
 ```bash
 sudo systemctl disable --now displaylink.service
@@ -259,9 +261,9 @@ sudo udevadm control --reload
 sudo udevadm trigger --subsystem-match=drm
 ```
 
-Remove the `# BEGIN OmaDisplayLink` (or the older `# BEGIN omarchy-setup displaylink`) … `# END` block from `~/.config/uwsm/env-hyprland` if present (or restore the `env-hyprland.bak.*` the script made). Remove the lines under `-- Added by omarchy-setup displaylink-configure.sh` from `~/.config/hypr/monitors.lua`, or restore the `monitors.lua.bak.*` backup, or run `omarchy refresh hyprland` only if you intend to reset **all** Hyprland user Lua (ask first).
+Remove the `# BEGIN OmaDisplayLink` (or the older `# BEGIN omarchy-setup displaylink`) … `# END` block from `~/.config/uwsm/env-hyprland` if present (or restore the `env-hyprland.bak.*` the script made). Remove the lines under `-- Added by OmaDisplayLink displaylink-configure.sh` (or the older `-- Added by omarchy-setup displaylink-configure.sh`) from `~/.config/hypr/monitors.lua`, or restore the `monitors.lua.bak.*` backup, or run `omarchy refresh hyprland` only if you intend to reset **all** Hyprland user Lua (ask first).
 
-Packages (optional):
+Packages (optional; leave out `evdi-dkms` if you had it before setup, setup lists what it installed in `${XDG_STATE_HOME:-~/.local/state}/OmaDisplayLink/installed-packages`):
 
 ```bash
 omarchy pkg drop displaylink evdi-dkms
