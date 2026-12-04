@@ -136,7 +136,7 @@ if [[ -z "$suggestion" ]]; then
   echo "(none)"
 else
   nl=$'\n'
-  note="If the dock screens do not appear, add these lines to $monitors:$nl    ${suggestion//$nl/$nl    }"
+  note="If the dock screens do not appear, add these lines to $monitors:$nl    -- Added by OmaDisplayLink$nl    ${suggestion//$nl/$nl    }"
   printf '%s\n' "$note"
   MERGE+="$note"$'\n'
 fi
