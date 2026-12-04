@@ -25,7 +25,7 @@ Then **log out and back in with the dock attached** (or reboot), and plug it int
 bin/omadisplaylink status     # idle / ok / attention / pending / updating / unconfigured, with a reason
 bin/omadisplaylink setup      # install + configure, step by step
 bin/omadisplaylink reinstall  # rebuild the evdi module and restart the service
-bin/omadisplaylink uninstall  # remove DisplayLink and everything setup added
+bin/omadisplaylink uninstall  # remove the settings setup added (the driver stays)
 bin/omadisplaylink repair     # fix what status says is wrong (asks first)
 bin/omadisplaylink report     # copy a sanitized report to the clipboard
 bin/omadisplaylink doctor     # print that report

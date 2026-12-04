@@ -4,7 +4,7 @@
 #   omadisplaylink status [--json|--write]   what state the dock is in (--write feeds the bar icon)
 #   omadisplaylink setup [--preview]         guided install + configure, step by step
 #   omadisplaylink reinstall [--preview]     rebuild the evdi module and restart the service
-#   omadisplaylink uninstall [--preview]     remove DisplayLink and everything setup added
+#   omadisplaylink uninstall [--preview]     remove the settings setup added (the driver stays)
 #   omadisplaylink repair                    fix what status says is wrong (asks before it does anything)
 #   omadisplaylink relogin                   log out so a finished setup takes effect
 #   omadisplaylink report                    copy a sanitized report to the clipboard
