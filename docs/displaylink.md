@@ -241,7 +241,7 @@ That runs `dkms autoinstall` and restarts `displaylink.service`. If the module f
 
 ## Undo
 
-One command does all of this, step by step, after a summary and a confirmation (and `--preview` says what it would do without changing anything). It also keeps a backup of your Hyprland environment file, offers a snapshot first, and leaves `monitors.lua` alone:
+One command removes the settings (not the driver), step by step, after a summary and a confirmation (and `--preview` says what it would do without changing anything). It also keeps a backup of your Hyprland environment file, offers a snapshot first, and leaves `monitors.lua` alone:
 
 ```bash
 ./scripts/displaylink-uninstall.sh --preview

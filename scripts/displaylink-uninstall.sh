@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Undo displaylink-install.sh and displaylink-configure.sh.
+# Remove the settings displaylink-configure.sh wrote.
 #
 # Usage: displaylink-uninstall.sh [--preview]
 #   --preview   say what each step would do and change nothing
@@ -126,7 +126,9 @@ else
   echo "Done. Your monitors.lua still lists the dock screens; remove those lines if you do not want them."
   echo "Log out and back in to finish."
 fi
-echo
-echo "The driver is still installed. If nothing else needs it, remove it yourself:"
-echo "  sudo systemctl disable --now displaylink.service"
-echo "  omarchy pkg drop displaylink evdi-dkms"
+if pacman -Q displaylink >/dev/null 2>&1; then
+  echo
+  echo "The driver is still installed. If nothing else needs it, remove it yourself:"
+  echo "  sudo systemctl disable --now displaylink.service"
+  echo "  omarchy pkg drop displaylink evdi-dkms"
+fi
