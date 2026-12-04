@@ -262,7 +262,7 @@ sudo rm /etc/systemd/system/displaylink.service.d/early.conf
 sudo udevadm control --reload && sudo udevadm trigger --subsystem-match=drm && sudo systemctl daemon-reload
 ```
 
-Earlier releases may have left copies beside these files: `<name>.omadl-orig` (the file from before setup), `<name>.omadl-old.*` and `<name>.bak.*` (earlier versions) can be restored with `sudo mv -i <copy> <name>`; `<name>.omadl-new` is an unfinished write. An old update hook, if you do not want it:
+Earlier releases may have left copies beside these files: `<name>.omadl-orig` is the file from before setup and can be restored with `sudo mv -i <name>.omadl-orig <name>`; `<name>.omadl-old.*`, `<name>.bak.*` and `<name>.omadl-new` are other copies or unfinished writes, to inspect and remove if unwanted. An old update hook, if you do not want it:
 
 ```bash
 rm ~/.config/omarchy/hooks/post-update.d/displaylink-aquamarine.hook

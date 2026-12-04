@@ -60,18 +60,26 @@ print_remaining() {
     echo "Then: sudo udevadm control --reload && sudo udevadm trigger --subsystem-match=drm && sudo systemctl daemon-reload"
   fi
 
+  # Only .omadl-orig predates setup. The other copies may be setup's own settings (or yours), so no
+  # command here puts one of them back into effect.
   found=()
+  local others=()
   for file in "${SETUP_FILES[@]}"; do
-    for left in "$file".omadl-orig "$file".omadl-old.* "$file".bak.*; do
-      if there "$left"; then found+=("$(printf 'sudo mv -i %q %q' "$left" "$file")"); fi
+    if there "$file.omadl-orig"; then found+=("$(printf 'sudo mv -i %q %q' "$file.omadl-orig" "$file")"); fi
+    for left in "$file".omadl-old.* "$file".omadl-new "$file".bak.*; do
+      if there "$left"; then others+=("$left"); fi
     done
-    if there "$file.omadl-new"; then found+=("$(printf 'sudo rm %q    # an unfinished write' "$file.omadl-new")"); fi
   done
   if ((${#found[@]})); then
     echo
-    echo "Earlier releases left copies beside them (.omadl-orig is the file from before setup)."
-    echo "Check each one before restoring it, after removing the file above:"
+    echo "An earlier release kept the file that was there before setup. Check each one before restoring it,"
+    echo "after removing the file above:"
     printf '  %s\n' "${found[@]}"
+  fi
+  if ((${#others[@]})); then
+    echo
+    echo "Other copies are beside those files. Look at each one, and remove it with sudo rm if unwanted:"
+    printf '  %q\n' "${others[@]}"
   fi
 
   if there "$(legacy_hook)"; then

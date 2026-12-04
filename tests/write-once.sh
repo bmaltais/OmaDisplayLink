@@ -84,7 +84,8 @@ check "the env symlink and the mode stay" "$work/dotfile 640" "$(readlink "$env"
 backups=("$env".bak.*)
 check "the backup holds the old file, and is named" yes "$(cmp -s "${backups[0]}" "$work/original" && grep -qF "${backups[0]}" <<<"$out" && echo yes)"
 check "only the plugin's state files go" mine "$(ls "$XDG_STATE_HOME/OmaDisplayLink")"
-check "the setup file and the leftovers are named" 5 "$(grep -cE '^  sudo (rm|mv -i) ' <<<"$out")"
+check "commands: remove the setup file, restore only .omadl-orig" 2 "$(grep -cE '^  sudo (rm|mv -i) ' <<<"$out")"
+check "the other copies are listed without a command" 3 "$(grep -cE '^  /.*evdi\.conf\.(omadl-old\.1|omadl-new|bak\.1)$' <<<"$out")"
 check "the old hook stays and is named" yes "$([[ -e $(legacy_hook) ]] && grep -qF "rm $(legacy_hook)" <<<"$out" && echo yes)"
 
 for b in "${backups[@]}"; do rm -f -- "${b:?}"; done
@@ -100,7 +101,7 @@ edit_env_block "$env" "$work/block" >/dev/null
 edit_env_block "$env" "$work/block" >/dev/null
 check "the block is appended once, then replaced in place" "$(printf 'mine\n\n# BEGIN OmaDisplayLink\nnew\n# END OmaDisplayLink')" "$(cat "$env")"
 
-"$repo/scripts/displaylink-aquamarine-patch.sh" --remove-hook
-check "the old hook's script does nothing" "0 yes" "$? $([[ -e $(legacy_hook) ]] && echo yes)"
+"$repo/scripts/displaylink-aquamarine-patch.sh" --remove-hook 2>/dev/null
+check "the old hook's script removes nothing" "0 yes" "$? $([[ -e $(legacy_hook) ]] && echo yes)"
 
 exit $((fails > 0))

@@ -53,7 +53,7 @@ put_new() {
     # The umask is set as root, so new folders are 755 whatever the caller's is. The temporary name must
     # not end in .conf or .rules, which would make it live.
     sudo sh -c 'umask 022; exec mkdir -p -- "$1"' sh "$dir" &&
-      tmp="$(sudo mktemp -p "$dir" ".${dest##*/}.XXXXXX")" || return 1
+      tmp="$(sudo mktemp -p "$dir" ".${dest##*/}.XXXXXX")" || { rm -f -- "${stage:?}"; return 1; }
     # ln fails if anything is at DEST, and follows nothing there.
     if sudo cp -- "$stage" "$tmp" && sudo chmod 644 "$tmp" && sudo ln -T -- "$tmp" "$dest"; then
       CREATED+=("$dest")
