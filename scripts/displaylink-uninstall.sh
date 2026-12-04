@@ -31,10 +31,7 @@ esac
 remove_drop_in() {
   local dir="$ETC/systemd/system/displaylink.service.d"
   remove_setup_file "$dir/early.conf" "$ROOT/config/displaylink/displaylink-early.conf" || return 1
-  # A symlinked directory is someone's own arrangement: leave it.
-  if [[ -d $dir && ! -L $dir ]]; then
-    sudo rmdir --ignore-fail-on-non-empty "$dir"
-  fi
+  remove_setup_dir "$dir"
 }
 
 remove_env_block() {
@@ -73,7 +70,7 @@ OmaDisplayLink uninstall
 This will, in order:
   - stop the DisplayLink service and remove its systemd drop-in
   - remove the evdi module settings and the stable GPU names (udev rule)
-    (a file changed since setup is kept; a file setup replaced is put back)
+    (a file whose contents, permissions or owner changed since setup is kept; a replaced one is put back)
   - remove the OmaDisplayLink block from your Hyprland environment file (a backup is kept)
   - remove the old update hook, if an earlier release installed it and you did not edit it
   - remove the displaylink package, and evdi-dkms if setup installed it
@@ -117,8 +114,8 @@ if ((HAS_HOOK)); then
     step "Old update hook" "Removes the hook an earlier release installed."
     run_step "remove the hook" remove_legacy_hook || stop_flow
   else
-    step "Old update hook" "You edited the hook an earlier release installed, so it stays."
-    step_skip "kept $HOOK"
+    step "Old update hook" "The hook differs from what a release wrote here (edited, or from another checkout), so it stays."
+    step_skip "kept $HOOK (to remove it: $ROOT/scripts/displaylink-aquamarine-patch.sh --remove-hook)"
   fi
 fi
 

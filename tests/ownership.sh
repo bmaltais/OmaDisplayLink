@@ -12,6 +12,8 @@ export HOME=$work/home XDG_STATE_HOME=$work/state XDG_CONFIG_HOME=$work/home/.co
 source "$repo/scripts/lib.sh"
 set +e
 sudo() { "$@"; }
+umask 022
+setup_owner() { echo "$(id -u) $(id -g)"; } # unprivileged: our own files stand in for root's
 
 check() { # name expected actual
   if [[ $2 == "$3" ]]; then
@@ -100,9 +102,9 @@ check "an older generated rule is not restored on uninstall" "(none)" "$(content
 
 hook=$(legacy_hook)
 # What `displaylink-aquamarine-patch.sh --install-hook` of 0.1.x wrote: its heredoc, expanded as it did.
-old_hook() {
+old_hook() { # [SCRIPT_DIR]
   mkdir -p "$(dirname "$hook")"
-  local SCRIPT_DIR=/somewhere/scripts
+  local SCRIPT_DIR=${1:-$repo/scripts}
   cat >"$hook" <<EOF
 #!/usr/bin/env bash
 # Installed by OmaDisplayLink (displaylink-aquamarine-patch.sh --install-hook). Remove with --remove-hook.
@@ -112,11 +114,75 @@ if [[ -x \$script ]]; then
 fi
 omarchy-notification-send -u critical "DisplayLink patch hook" "\$script is missing; run --remove-hook or restore the repo." 2>/dev/null || true
 EOF
+  chmod +x "$hook"
 }
 old_hook; "$repo/scripts/displaylink-aquamarine-patch.sh" --ensure
 check "the unedited legacy hook is removed" "(none)" "$(content "$hook")"
 
 old_hook; echo 'echo mine' >>"$hook"; "$repo/scripts/displaylink-aquamarine-patch.sh" --ensure
 check "an edited legacy hook stays" "echo mine" "$(tail -n1 "$hook")"
+
+old_hook "$HOME/.config/omarchy/plugins/io.github.bmaltais.omadisplaylink/scripts"; remove_legacy_hook
+check "the hook a plugin install wrote is removed" "(none)" "$(content "$hook")"
+
+old_hook /my/own/scripts; remove_legacy_hook
+check "a hook with a customised script path stays" yes "$([[ -e $hook ]] && echo yes)"
+
+old_hook; chmod -x "$hook"; remove_legacy_hook
+check "a hook the user made non-executable stays" yes "$([[ -e $hook ]] && echo yes)"
+
+mode() { stat -c %a "$1" 2>/dev/null || echo "(none)"; }
+fresh; put; chmod 600 "$dest"; take
+check "a permission change after setup: the file stays" 600 "$(mode "$dest")"
+
+fresh; put; chmod 600 "$dest"; put
+check "setup again leaves the changed permission" 600 "$(mode "$dest")"
+take
+check "and uninstall still keeps the file" 600 "$(mode "$dest")"
+
+fresh; put; chmod 600 "$dest"; echo newer >"$work/template"; put
+check "setup with new contents keeps a copy with that permission" 600 "$(mode "$(echo "$dest".bak.*)")"
+echo ours >"$work/template"
+
+fresh; echo admin >"$dest"; chmod 640 "$dest"; put; take
+check "the original comes back with its permission" 640 "$(mode "$dest")"
+
+fresh; echo ours >"$dest"; chmod 600 "$dest"; old_setup; put; take
+check "earlier setup, permission changed since: stays" 600 "$(mode "$dest")"
+
+fresh; echo ours >"$dest"; chmod 600 "$dest"; take
+check "no record, permission changed: stays" 600 "$(mode "$dest")"
+
+fresh; put; setfacl -m u:0:rw "$dest"; take
+check "an ACL added after setup: the file stays" ours "$(content "$dest")"
+
+fresh; put; setup_owner() { echo "0 0"; }; sum=$(recorded_sum "$dest"); echo "${sum%%:*} $dest" >"$(files_record)"
+take
+check "0.2.4 record (contents only), owner not root: stays" ours "$(content "$dest")"
+setup_owner() { echo "$(id -u) $(id -g)"; }
+take_024() { sum=$(recorded_sum "$dest"); echo "${sum%%:*} $dest" >"$(files_record)"; take; }
+fresh; put; take_024
+check "0.2.4 record, default access: removed" "(none)" "$(content "$dest")"
+
+dir=$work/etc/service.d
+fresh; make_setup_dir "$dir"; remove_setup_dir "$dir"
+check "a folder setup made is removed" "(none)" "$(mode "$dir")"
+
+fresh; mkdir "$dir"; make_setup_dir "$dir"; remove_setup_dir "$dir"; remove_setup_dir "$dir"
+check "a folder that was there stays, also on a second run" 755 "$(mode "$dir")"
+
+fresh; make_setup_dir "$dir"; chmod 700 "$dir"; remove_setup_dir "$dir"
+check "a folder with changed permissions stays" 700 "$(mode "$dir")"
+
+fresh; mkdir "$dir"; old_setup; make_setup_dir "$dir"; remove_setup_dir "$dir"
+check "a folder from an earlier setup is removed" "(none)" "$(mode "$dir")"
+
+for m in 775 750 700; do
+  old_hook; chmod $m "$hook"; remove_legacy_hook
+  check "an unmodified hook made under another umask ($m) is removed" "(none)" "$(content "$hook")"
+done
+
+old_hook /my/own/scripts; "$repo/scripts/displaylink-aquamarine-patch.sh" --remove-hook
+check "--remove-hook removes a hook from another checkout" "(none)" "$(content "$hook")"
 
 exit $((fails > 0))
