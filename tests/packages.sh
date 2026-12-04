@@ -30,21 +30,33 @@ driver=1
 pacman() { ((driver)); }
 
 fresh
+check "no setup ever ran: nothing is removed" "" "$(drop)"
+
+fresh; old_setup
 check "no record (setup before 0.2.4): both, as before" "displaylink evdi-dkms" "$(drop)"
 
-fresh; record_setup 1
+fresh; record_setup 1 0
 check "evdi was there before setup: it stays" "displaylink" "$(drop)"
 
-fresh; record_setup 0
-check "setup installs evdi-dkms: both go" "displaylink evdi-dkms" "$(drop)"
+fresh; record_setup 0 0
+check "setup installs both: both go" "displaylink evdi-dkms" "$(drop)"
 
-record_setup 1
-check "setup again (evdi now there): the record keeps evdi-dkms" "displaylink evdi-dkms" "$(drop)"
+record_setup 1 1
+check "setup again (both now there): the record is kept" "displaylink evdi-dkms" "$(drop)"
 
-fresh; old_setup; record_setup 1
+fresh; record_setup 1 1
+check "both were there before setup: both stay" "" "$(drop)"
+
+fresh; record_setup 0 1
+check "the driver was there before setup: it stays" "evdi-dkms" "$(drop)"
+
+fresh; old_setup; record_setup 1 1
 check "setup again after a 0.2.3 setup: no record, both go" "displaylink evdi-dkms" "$(drop)"
 
-fresh; driver=0
-check "no record and no driver (uninstall run twice): evdi stays" "displaylink" "$(drop)"
+fresh; old_setup; record_setup 0 1
+check "0.2.3 setup, evdi since removed: both are setup's" "displaylink evdi-dkms" "$(drop)"
+
+fresh; old_setup; driver=0
+check "old setup and no driver: evdi stays" "displaylink" "$(drop)"
 
 exit $((fails > 0))

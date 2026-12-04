@@ -10,7 +10,7 @@ repo_root() {
   git -C "$here" rev-parse --show-toplevel 2>/dev/null || realpath "$here/.."
 }
 
-# Setup writes the packages it added here, so uninstall removes only those (plus displaylink, the driver itself).
+# Setup writes the packages it added here, so uninstall removes only those.
 state_dir() { echo "${XDG_STATE_HOME:-$HOME/.local/state}/OmaDisplayLink"; }
 installed_record() { echo "$(state_dir)/installed-packages"; }
 
@@ -19,7 +19,7 @@ record_installed() {
   local rec
   rec="$(installed_record)"
   mkdir -p "$(dirname "$rec")"
-  { [[ -f $rec ]] && cat "$rec"; printf '%s\n' "$@"; } | sort -u >"$rec.tmp"
+  { [[ -f $rec ]] && cat "$rec"; printf '%s\n' "$@"; } | sed '/^$/d' | sort -u >"$rec.tmp"
   mv "$rec.tmp" "$rec"
 }
 
@@ -28,30 +28,35 @@ earlier_setup() {
   grep -qsE 'BEGIN (OmaDisplayLink|omarchy-setup displaylink)' "${XDG_CONFIG_HOME:-$HOME/.config}/uwsm/env-hyprland"
 }
 
-# record_setup EVDI_WAS_THERE: what setup is about to install, written before it installs (a failed AUR build
-# can leave evdi-dkms installed; drop skips a recorded package that is not there). With an evdi already present
-# and no record yet, an earlier setup means that setup (0.2.3 or older, no record) most likely
-# installed evdi-dkms: leave the record unwritten so uninstall keeps dropping it, as those releases did.
+# record_setup EVDI_WAS_THERE DRIVER_WAS_THERE: what setup is about to install, written before it installs (a
+# failed AUR build can leave evdi-dkms installed; drop skips a recorded package that is not there). A package
+# already present is not setup's, unless an earlier setup that kept no record (0.2.3 or older) ran here: it
+# installed displaylink, and evdi-dkms most likely, so with both questions open the record stays unwritten.
 record_setup() {
-  if (($1 == 0)); then
-    record_installed evdi-dkms displaylink
-  elif [[ -f $(installed_record) ]] || ! earlier_setup; then
-    record_installed displaylink
+  local add=() old=0
+  if [[ ! -f $(installed_record) ]] && earlier_setup; then
+    (($1)) && return 0
+    old=1
   fi
+  (($1)) || add+=(evdi-dkms)
+  if (($2 == 0 || old)); then add+=(displaylink); fi
+  record_installed "${add[@]}"
 }
 
-# packages_to_drop: displaylink, plus evdi-dkms only when setup installed it. Setup before 0.2.4 kept no
-# record and installed evdi-dkms unless some evdi was there already, so without a record both go, as before.
+# packages_to_drop: what setup installed. Without a record, an earlier setup (0.2.3 or older) installed both;
+# with neither, no setup ran here and nothing is ours.
 packages_to_drop() {
   local rec
   rec="$(installed_record)"
   if [[ -f $rec ]]; then
-    { echo displaylink; grep -x 'evdi-dkms' "$rec" || true; } | sort -u
-  elif pacman -Q displaylink >/dev/null 2>&1; then
-    printf '%s\n' displaylink evdi-dkms
-  else
-    # Without the driver there is nothing of an old setup to undo (uninstall run twice): evdi is not ours to drop.
-    echo displaylink
+    grep -xE 'evdi-dkms|displaylink' "$rec" | sort -u || true
+  elif earlier_setup; then
+    # Without the driver there is nothing of an old setup to undo: evdi is not ours to drop.
+    if pacman -Q displaylink >/dev/null 2>&1; then
+      printf '%s\n' displaylink evdi-dkms
+    else
+      echo displaylink
+    fi
   fi
 }
 
@@ -74,8 +79,9 @@ need_sudo() {
 # Ownership of the setup files: setup records the contents and access (mode, owner, ACL) of each file it writes,
 # so a later setup or an uninstall can tell its own unmodified file from one that is, or has since become, the
 # administrator's.
-# A file that was already there before setup is kept as DEST.omadl-orig and put back by uninstall.
-# modprobe.d, modules-load.d, udev and systemd read only *.conf or *.rules, so the copies are inert.
+# Setup writes over nothing but its own unmodified file, and neither setup nor uninstall touches anything
+# through a symlinked folder. Setup 0.2.4 and 0.2.5 did replace files that were already there, and kept each as
+# DEST.omadl-orig: uninstall still puts those back.
 files_record() { echo "$(state_dir)/setup-files"; }
 
 file_sum() { sha256sum 2>/dev/null <"$1" | cut -d' ' -f1; }
@@ -111,6 +117,17 @@ unchanged_since() {
   fi
 }
 
+# through_symlink PATH: a folder above PATH is a symlink; where it leads is the administrator's arrangement.
+through_symlink() {
+  local dir
+  dir="$(dirname -- "$1")"
+  [[ $(realpath -ms -- "$dir") != "$(realpath -m -- "$dir")" ]]
+}
+
+# The files the last configure left alone, so setup can name them again when it ends.
+kept_files() { echo "$(state_dir)/kept-files"; }
+note_kept() { mkdir -p "$(state_dir)"; echo "$1" >>"$(kept_files)"; }
+
 record_ours() { record_file "$1" "$(file_sum "$1"):$(access_sig "$1")"; }
 
 record_file() {
@@ -124,7 +141,14 @@ record_file() {
 # Root cannot read some user-owned trees (FUSE mounts such as a home-directory filesystem),
 # so stage the file in /tmp before the privileged copy.
 install_file() {
-  local src="$1" dest="$2" mode="${3:-0644}" tmp was keep
+  local src="$1" dest="$2" mode="${3:-0644}" tmp was
+  if through_symlink "$dest"; then
+    record_file "$dest" -
+    note_kept "$dest"
+    echo "Left $dest alone: it is reached through a symlinked folder. Setup would have written:" >&2
+    sed 's/^/    /' "$src" >&2
+    return 0
+  fi
   tmp="$(mktemp)"
   cp "$src" "$tmp"
   was="$(recorded_sum "$dest")"
@@ -140,16 +164,19 @@ install_file() {
     rm -f "$tmp"
     return 0
   fi
-  # Anything else already there, except our unchanged file, is somebody's: keep it, with its access.
-  if [[ -e $dest || -L $dest ]] && ! { [[ -n $was ]] && unchanged_since "$dest" "$was"; }; then
-    # The first one found is what uninstall restores; later edits are kept beside it.
-    keep="$dest.omadl-orig"
-    # A rule an older setup generated is not "what was there before": restoring it would undo the uninstall.
-    if [[ -n $was && $was != - || -e $keep || -L $keep ]] || { [[ ! -L $dest ]] && is_generated_rules "$dest"; }; then
-      keep="$dest.bak.$(date +%s)"
+  if [[ -e $dest || -L $dest ]]; then
+    if ! is_our_file "$dest"; then
+      record_file "$dest" -
+      note_kept "$dest"
+      echo "Left $dest as it is: setup did not write it, or it was changed since. Setup would have written:" >&2
+      sed 's/^/    /' "$tmp" >&2
+      rm -f "$tmp"
+      return 0
     fi
-    sudo cp -a "$dest" "$keep" || return 1
-    echo "Kept the previous $dest as $keep" >&2
+    # Without a record only the form of the generated rule says it is ours, so keep a copy.
+    if [[ -z $was ]]; then
+      sudo cp -a "$dest" "$dest.bak.$(date +%s)" || return 1
+    fi
   fi
   sudo install -D -m "$mode" "$tmp" "$dest" || return 1
   record_ours "$dest"
@@ -160,7 +187,9 @@ install_file() {
 # record, it looks as setup leaves one), its access is unchanged and it is empty.
 make_setup_dir() {
   local dir="$1"
-  if [[ ! -e $dir && ! -L $dir ]]; then
+  if through_symlink "$dir"; then
+    record_file "$dir" -
+  elif [[ ! -e $dir && ! -L $dir ]]; then
     sudo mkdir -p "$dir" || return 1
     record_file "$dir" "dir:$(access_sig "$dir")"
   elif [[ -z $(recorded_sum "$dir") ]] && ! earlier_setup; then
@@ -171,9 +200,9 @@ make_setup_dir() {
 remove_setup_dir() {
   local dir="$1" was
   # A symlinked directory is someone's own arrangement: leave it.
-  [[ -d $dir && ! -L $dir ]] || return 0
+  [[ -d $dir && ! -L $dir ]] && ! through_symlink "$dir" || return 0
   was="$(recorded_sum "$dir")"
-  if { [[ -z $was ]] && default_access "$dir" 755; } || [[ $was == "dir:$(access_sig "$dir")" ]]; then
+  if { [[ -z $was ]] && earlier_setup && default_access "$dir" 755; } || [[ $was == "dir:$(access_sig "$dir")" ]]; then
     sudo rmdir --ignore-fail-on-non-empty "$dir" || return 1
   fi
   record_file "$dir" -
@@ -185,15 +214,15 @@ is_generated_rules() {
   ! grep -qvE '^KERNEL=="card\*", KERNELS=="(evdi\.[01]|[0-9a-f]{4}:[0-9a-f]{2}:[0-9a-f]{2}\.[0-9])", SUBSYSTEM=="drm", SUBSYSTEMS=="(platform|pci)", SYMLINK\+="dri/[A-Za-z0-9_-]+"$' <(tail -n +2 "$1")
 }
 
-# is_our_file DEST [TEMPLATE]: DEST is still what setup wrote. Without a record (setup 0.2.3 or older) it
-# must have the default access and equal the shipped TEMPLATE, or be the generated udev rule without one.
+# is_our_file DEST [TEMPLATE]: DEST is still what setup wrote. Without a record (setup 0.2.3 or older) an
+# earlier setup must have run here, and it must have the default access and equal the shipped TEMPLATE, or be the generated udev rule without one.
 is_our_file() {
   local dest="$1" template="${2:-}" was
   [[ -f $dest && ! -L $dest ]] || return 1
   was="$(recorded_sum "$dest")"
   if [[ -n $was ]]; then
     unchanged_since "$dest" "$was"
-  elif ! default_access "$dest" 644; then
+  elif ! earlier_setup || ! default_access "$dest" 644; then
     return 1
   elif [[ -n $template ]]; then
     cmp -s "$template" "$dest"
@@ -207,6 +236,13 @@ is_our_file() {
 # outlives uninstall: a second run, or a later setup, must not take what is there for ours.
 remove_setup_file() {
   local dest="$1" orig="$1.omadl-orig"
+  if through_symlink "$dest"; then
+    if [[ -e $dest || -L $dest ]]; then
+      echo "  Kept $dest: it is reached through a symlinked folder"
+    fi
+    record_file "$dest" -
+    return 0
+  fi
   if is_our_file "$@"; then
     sudo rm -f "$dest" || return 1
   elif [[ -e $dest || -L $dest ]]; then

@@ -23,6 +23,7 @@ done
 
 need_cmd sudo install python3
 need_sudo
+rm -f "$(kept_files)"
 
 pci="$(primary_gpu_pci || true)"
 tmp_rules="$(mktemp)"
@@ -55,7 +56,11 @@ sudo systemctl enable displaylink.service
 mkdir -p "${XDG_CONFIG_HOME:-$HOME/.config}/uwsm"
 env_file="${XDG_CONFIG_HOME:-$HOME/.config}/uwsm/env-hyprland"
 touch "$env_file"
-[[ -s "$env_file" ]] && cp "$env_file" "$env_file.bak.$(date +%s)"
+if [[ -s "$env_file" ]]; then
+  env_backup="$env_file.bak.$(date +%s)"
+  cp "$env_file" "$env_backup"
+  echo "Backed up $env_file to $env_backup (setup rewrites its own block)"
+fi
 block_file="$(mktemp)"
 {
   echo "# BEGIN OmaDisplayLink"
@@ -75,7 +80,8 @@ repl = block.read_text().rstrip() + "\n"
 # The block was called "omarchy-setup displaylink" before this project was split out; replace either.
 for name in ("OmaDisplayLink", "omarchy-setup displaylink"):
     start, end = f"# BEGIN {name}", f"# END {name}"
-    i, j = text.find(start), text.find(end)
+    i = text.find(start)
+    j = text.find(end, i)
     if i != -1:
         break
 if i == -1 or j == -1:
@@ -191,6 +197,12 @@ if (( APPLY_MONITORS )); then
       fi
     fi
   fi
+fi
+
+if [[ -s $(kept_files) ]]; then
+  echo
+  echo "Left as they are (not setup's, or changed since); merge by hand if the dock does not work:"
+  sed 's/^/    /' "$(kept_files)"
 fi
 
 echo
