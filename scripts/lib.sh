@@ -10,49 +10,69 @@ repo_root() {
   git -C "$here" rev-parse --show-toplevel 2>/dev/null || realpath "$here/.."
 }
 
-# Setup writes the packages it added here, so uninstall removes only those.
+# Setup lists here the packages it is seen to have installed, so uninstall removes only those. Records of 0.2.7
+# and older (added-packages, installed-packages) were written before the install, so they prove nothing.
 state_dir() { echo "${XDG_STATE_HOME:-$HOME/.local/state}/OmaDisplayLink"; }
-installed_record() { echo "$(state_dir)/added-packages"; }
-# What 0.2.4 to 0.2.6 wrote. 0.2.4 and 0.2.5 listed displaylink even when it was there before setup.
-old_record() { echo "$(state_dir)/installed-packages"; }
+installed_record() { echo "$(state_dir)/confirmed-packages"; }
 
-# record_installed PKG...: add the packages to the record (kept across reinstalls).
-record_installed() {
-  local rec
+# package_stamp PKG: pacman's log line for the latest installation or removal of PKG (an upgrade is neither), or
+# nothing. A record line is "PKG STAMP", and stands only while that is still the latest: a package removed and
+# installed again since, by anyone, is no longer setup's.
+package_stamp() {
+  grep -E "\[ALPM\] (installed|removed) $1 \(" "${OMADL_PACMAN_LOG:-/var/log/pacman.log}" 2>/dev/null | tail -n1 || true
+}
+
+# update_record add|forget PKG: without a log line there is no evidence, so nothing is added.
+update_record() {
+  local op="$1" pkg="$2" rec stamp
   rec="$(installed_record)"
   mkdir -p "$(dirname "$rec")"
-  { [[ -f $rec ]] && cat "$rec"; printf '%s\n' "$@"; } | sed '/^$/d' | sort -u >"$rec.tmp"
+  touch "$rec"
+  awk -v p="$pkg" '$1 != p' "$rec" >"$rec.tmp"
+  if [[ $op == add ]]; then
+    stamp="$(package_stamp "$pkg")"
+    [[ $stamp != *" installed $pkg "* ]] || echo "$pkg $stamp" >>"$rec.tmp"
+  fi
   mv "$rec.tmp" "$rec"
+}
+
+# install_recorded PKG...: install them, and record those that were missing before and are there afterwards,
+# also when the install fails part way. An interrupted run records nothing. A package already present is not
+# setup's; a missing one loses any older claim first. pacman -Q also answers for a providing package.
+install_recorded() {
+  local pkg missing=() rc=0
+  for pkg in "$@"; do
+    pacman -Q "$pkg" >/dev/null 2>&1 || missing+=("$pkg")
+  done
+  for pkg in ${missing[@]+"${missing[@]}"}; do
+    update_record forget "$pkg"
+  done
+  omarchy pkg aur add "$@" || rc=$?
+  for pkg in ${missing[@]+"${missing[@]}"}; do
+    if pacman -Q "$pkg" >/dev/null 2>&1; then update_record add "$pkg"; fi
+  done
+  return "$rc"
+}
+
+# packages_to_drop: only what the record shows setup installed and nobody has removed or installed since.
+# evdi-dkms stays while a driver that is not setup's still needs it.
+packages_to_drop() {
+  local rec pkg stamp ours=()
+  rec="$(installed_record)"
+  [[ -f $rec ]] || return 0
+  while read -r pkg stamp; do
+    [[ $pkg == evdi-dkms || $pkg == displaylink ]] || continue
+    if [[ -n $stamp && $(package_stamp "$pkg") == "$stamp" ]]; then ours+=("$pkg"); fi
+  done <"$rec"
+  if [[ " ${ours[*]} " != *" displaylink "* ]] && pacman -Q displaylink >/dev/null 2>&1; then
+    return 0
+  fi
+  ((${#ours[@]} == 0)) || printf '%s\n' "${ours[@]}" | sort -u
 }
 
 # The env block is what configure writes outside /etc, so it says an earlier setup ran here.
 earlier_setup() {
   grep -qsE 'BEGIN (OmaDisplayLink|omarchy-setup displaylink)' "${XDG_CONFIG_HOME:-$HOME/.config}/uwsm/env-hyprland"
-}
-
-# record_setup EVDI_WAS_THERE DRIVER_WAS_THERE: what setup is about to install, written before it installs (a
-# failed AUR build can leave evdi-dkms installed; drop skips a recorded package that is not there). A package
-# already present is not setup's.
-record_setup() {
-  local add=()
-  (($1)) || add+=(evdi-dkms)
-  (($2)) || add+=(displaylink)
-  record_installed "${add[@]}"
-}
-
-# packages_to_drop: only what a record shows setup installed. Setup 0.2.3 and older kept none and skipped
-# packages already there, so theirs stay. An old record counts only if it lists evdi-dkms: then there was no
-# evdi, so no driver either. evdi-dkms stays while a driver that is not setup's still needs it.
-packages_to_drop() {
-  local recs=() pkgs
-  [[ ! -f $(installed_record) ]] || recs+=("$(installed_record)")
-  if grep -qsx evdi-dkms "$(old_record)"; then recs+=("$(old_record)"); fi
-  ((${#recs[@]})) || return 0
-  pkgs="$(cat "${recs[@]}" | grep -xE 'evdi-dkms|displaylink' | sort -u || true)"
-  if ! grep -qx displaylink <<<"$pkgs" && pacman -Q displaylink >/dev/null 2>&1; then
-    return 0
-  fi
-  [[ -z $pkgs ]] || printf '%s\n' "$pkgs"
 }
 
 need_cmd() {
