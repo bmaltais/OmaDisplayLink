@@ -29,34 +29,37 @@ old_setup() { mkdir -p "$XDG_CONFIG_HOME/uwsm"; echo '# BEGIN OmaDisplayLink' >"
 driver=1
 pacman() { ((driver)); }
 
+old_record_has() { mkdir -p "$(state_dir)"; printf '%s\n' "$@" >"$(old_record)"; }
+
 fresh
 check "no setup ever ran: nothing is removed" "" "$(drop)"
 
 fresh; old_setup
-check "no record (setup before 0.2.4): both, as before" "displaylink evdi-dkms" "$(drop)"
-
-fresh; record_setup 1 0
-check "evdi was there before setup: it stays" "displaylink" "$(drop)"
+check "a 0.2.3 setup (no record): ownership unknown, both stay" "" "$(drop)"
+record_setup 1 1
+check "and setup run again does not claim them" "" "$(drop)"
 
 fresh; record_setup 0 0
 check "setup installs both: both go" "displaylink evdi-dkms" "$(drop)"
-
 record_setup 1 1
 check "setup again (both now there): the record is kept" "displaylink evdi-dkms" "$(drop)"
+
+fresh; record_setup 1 0
+check "evdi was there before setup: it stays" "displaylink" "$(drop)"
 
 fresh; record_setup 1 1
 check "both were there before setup: both stay" "" "$(drop)"
 
 fresh; record_setup 0 1
-check "the driver was there before setup: it stays" "evdi-dkms" "$(drop)"
+check "evdi-dkms stays while a driver that is not setup's needs it" "" "$(drop)"
+driver=0
+check "and goes once that driver is gone" "evdi-dkms" "$(drop)"
+driver=1
 
-fresh; old_setup; record_setup 1 1
-check "setup again after a 0.2.3 setup: no record, both go" "displaylink evdi-dkms" "$(drop)"
+fresh; old_record_has displaylink
+check "old record naming only the driver: not proof, it stays" "" "$(drop)"
 
-fresh; old_setup; record_setup 0 1
-check "0.2.3 setup, evdi since removed: both are setup's" "displaylink evdi-dkms" "$(drop)"
-
-fresh; old_setup; driver=0
-check "old setup and no driver: evdi stays" "displaylink" "$(drop)"
+fresh; old_record_has displaylink evdi-dkms
+check "old record with evdi-dkms: both are setup's" "displaylink evdi-dkms" "$(drop)"
 
 exit $((fails > 0))

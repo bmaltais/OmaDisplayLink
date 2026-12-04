@@ -87,9 +87,6 @@ if ! ask "Remove DisplayLink from this machine?"; then
   exit 130
 fi
 ((PREVIEW)) || need_sudo
-# A 0.2.3 setup left no record, only the env block removed below: write the list down, so that a run after a
-# failed package removal still knows what is setup's.
-if ((!PREVIEW && ${#DROP[@]})); then record_installed "${DROP[@]}"; fi
 
 TOTAL=$((5 + HAS_HOOK))
 steps_begin "$TOTAL"
@@ -130,7 +127,7 @@ if ((HAS_HOOK)); then
 fi
 
 if ((${#DROP[@]} == 0)); then
-  step "Remove the packages" "Setup did not install displaylink or evdi-dkms, so uninstall leaves them."
+  step "Remove the packages" "No record proves that setup installed displaylink or evdi-dkms, so they stay. To remove them yourself: omarchy pkg drop displaylink evdi-dkms"
   step_skip "nothing to remove"
 else
   step "Remove the packages" "Removes $DROP_TEXT, which setup installed (the evdi kernel module stays loaded until you reboot)."

@@ -12,7 +12,9 @@ repo_root() {
 
 # Setup writes the packages it added here, so uninstall removes only those.
 state_dir() { echo "${XDG_STATE_HOME:-$HOME/.local/state}/OmaDisplayLink"; }
-installed_record() { echo "$(state_dir)/installed-packages"; }
+installed_record() { echo "$(state_dir)/added-packages"; }
+# What 0.2.4 to 0.2.6 wrote. 0.2.4 and 0.2.5 listed displaylink even when it was there before setup.
+old_record() { echo "$(state_dir)/installed-packages"; }
 
 # record_installed PKG...: add the packages to the record (kept across reinstalls).
 record_installed() {
@@ -30,34 +32,27 @@ earlier_setup() {
 
 # record_setup EVDI_WAS_THERE DRIVER_WAS_THERE: what setup is about to install, written before it installs (a
 # failed AUR build can leave evdi-dkms installed; drop skips a recorded package that is not there). A package
-# already present is not setup's, unless an earlier setup that kept no record (0.2.3 or older) ran here: it
-# installed displaylink, and evdi-dkms most likely, so with both questions open the record stays unwritten.
+# already present is not setup's.
 record_setup() {
-  local add=() old=0
-  if [[ ! -f $(installed_record) ]] && earlier_setup; then
-    (($1)) && return 0
-    old=1
-  fi
+  local add=()
   (($1)) || add+=(evdi-dkms)
-  if (($2 == 0 || old)); then add+=(displaylink); fi
+  (($2)) || add+=(displaylink)
   record_installed "${add[@]}"
 }
 
-# packages_to_drop: what setup installed. Without a record, an earlier setup (0.2.3 or older) installed both;
-# with neither, no setup ran here and nothing is ours.
+# packages_to_drop: only what a record shows setup installed. Setup 0.2.3 and older kept none and skipped
+# packages already there, so theirs stay. An old record counts only if it lists evdi-dkms: then there was no
+# evdi, so no driver either. evdi-dkms stays while a driver that is not setup's still needs it.
 packages_to_drop() {
-  local rec
-  rec="$(installed_record)"
-  if [[ -f $rec ]]; then
-    grep -xE 'evdi-dkms|displaylink' "$rec" | sort -u || true
-  elif earlier_setup; then
-    # Without the driver there is nothing of an old setup to undo: evdi is not ours to drop.
-    if pacman -Q displaylink >/dev/null 2>&1; then
-      printf '%s\n' displaylink evdi-dkms
-    else
-      echo displaylink
-    fi
+  local recs=() pkgs
+  [[ ! -f $(installed_record) ]] || recs+=("$(installed_record)")
+  if grep -qsx evdi-dkms "$(old_record)"; then recs+=("$(old_record)"); fi
+  ((${#recs[@]})) || return 0
+  pkgs="$(cat "${recs[@]}" | grep -xE 'evdi-dkms|displaylink' | sort -u || true)"
+  if ! grep -qx displaylink <<<"$pkgs" && pacman -Q displaylink >/dev/null 2>&1; then
+    return 0
   fi
+  [[ -z $pkgs ]] || printf '%s\n' "$pkgs"
 }
 
 need_cmd() {
@@ -140,8 +135,47 @@ record_file() {
 
 # Root cannot read some user-owned trees (FUSE mounts such as a home-directory filesystem),
 # so stage the file in /tmp before the privileged copy.
+# A check followed by a write or removal leaves a gap for someone else's change. So setup's file is first renamed
+# aside and the file actually moved is checked, and nothing is ever put at DEST over something else.
+
+# set_aside DEST: rename DEST to a new inert name beside it, and print that name.
+set_aside() {
+  local aside
+  aside="$1.omadl-old.$(date +%s%N)"
+  sudo mv -T -- "$1" "$aside" || return 1
+  echo "$aside"
+}
+
+# put_if_absent SRC DEST: move SRC to DEST. ln fails, in the same operation, if something is at DEST: then
+# SRC stays where it is. Returns 1 for that, 2 when the move itself failed.
+put_if_absent() {
+  if sudo ln -PT -- "$1" "$2" 2>/dev/null; then
+    sudo rm -f -- "$1" || return 2
+  elif [[ -e $2 || -L $2 ]]; then
+    return 1
+  else
+    return 2
+  fi
+}
+
+# put_back ASIDE DEST: what was moved aside turned out not to be ours.
+put_back() {
+  local rc=0
+  put_if_absent "$1" "$2" || rc=$?
+  ((rc != 1)) || echo "  $2 changed again meanwhile; the earlier version is at $1" >&2
+  ((rc != 2))
+}
+
+# leave_alone DEST SRC: tell that DEST is not setup's, and what setup would have written.
+leave_alone() {
+  record_file "$1" -
+  note_kept "$1"
+  echo "Left $1 as it is: setup did not write it, or it was changed since. Setup would have written:" >&2
+  sed 's/^/    /' "$2" >&2
+}
+
 install_file() {
-  local src="$1" dest="$2" mode="${3:-0644}" tmp was
+  local src="$1" dest="$2" mode="${3:-0644}" tmp was new aside="" rc=0
   if through_symlink "$dest"; then
     record_file "$dest" -
     note_kept "$dest"
@@ -164,22 +198,40 @@ install_file() {
     rm -f "$tmp"
     return 0
   fi
+  if [[ -e $dest || -L $dest ]] && ! is_our_file "$dest"; then
+    leave_alone "$dest" "$tmp"
+    rm -f "$tmp"
+    return 0
+  fi
+  # Written beside DEST first, so a failure here leaves DEST as it was.
+  new="$dest.omadl-new"
+  sudo install -D -m "$mode" "$tmp" "$new" || return 1
   if [[ -e $dest || -L $dest ]]; then
-    if ! is_our_file "$dest"; then
-      record_file "$dest" -
-      note_kept "$dest"
-      echo "Left $dest as it is: setup did not write it, or it was changed since. Setup would have written:" >&2
-      sed 's/^/    /' "$tmp" >&2
-      rm -f "$tmp"
-      return 0
-    fi
-    # Without a record only the form of the generated rule says it is ours, so keep a copy.
-    if [[ -z $was ]]; then
-      sudo cp -a "$dest" "$dest.bak.$(date +%s)" || return 1
+    aside="$(set_aside "$dest")" || return 1
+    if ! is_our_file "$dest" "" "$aside"; then
+      put_back "$aside" "$dest" || return 1
+      aside=""
     fi
   fi
-  sudo install -D -m "$mode" "$tmp" "$dest" || return 1
-  record_ours "$dest"
+  put_if_absent "$new" "$dest" || rc=$?
+  if ((rc == 2)); then
+    [[ -z $aside ]] || put_back "$aside" "$dest"
+    return 1
+  elif ((rc == 1)); then
+    sudo rm -f -- "$new" || return 1
+    leave_alone "$dest" "$tmp"
+    [[ -z $aside ]] || echo "  The version setup had written is at $aside" >&2
+  else
+    record_ours "$dest"
+    if [[ -n $aside ]]; then
+      # Without a record only the form of the generated rule says it was ours, so keep it.
+      if [[ -z $was ]]; then
+        sudo mv -T -- "$aside" "$dest.bak.$(date +%s)" || return 1
+      else
+        sudo rm -f -- "$aside" || return 1
+      fi
+    fi
+  fi
   rm -f "$tmp"
 }
 
@@ -214,20 +266,20 @@ is_generated_rules() {
   ! grep -qvE '^KERNEL=="card\*", KERNELS=="(evdi\.[01]|[0-9a-f]{4}:[0-9a-f]{2}:[0-9a-f]{2}\.[0-9])", SUBSYSTEM=="drm", SUBSYSTEMS=="(platform|pci)", SYMLINK\+="dri/[A-Za-z0-9_-]+"$' <(tail -n +2 "$1")
 }
 
-# is_our_file DEST [TEMPLATE]: DEST is still what setup wrote. Without a record (setup 0.2.3 or older) an
+# is_our_file DEST [TEMPLATE] [AT]: the file AT (DEST unless it was moved aside) is what setup wrote at DEST. Without a record (setup 0.2.3 or older) an
 # earlier setup must have run here, and it must have the default access and equal the shipped TEMPLATE, or be the generated udev rule without one.
 is_our_file() {
-  local dest="$1" template="${2:-}" was
-  [[ -f $dest && ! -L $dest ]] || return 1
+  local dest="$1" template="${2:-}" at="${3:-$1}" was
+  [[ -f $at && ! -L $at ]] || return 1
   was="$(recorded_sum "$dest")"
   if [[ -n $was ]]; then
-    unchanged_since "$dest" "$was"
-  elif ! earlier_setup || ! default_access "$dest" 644; then
+    unchanged_since "$at" "$was"
+  elif ! earlier_setup || ! default_access "$at" 644; then
     return 1
   elif [[ -n $template ]]; then
-    cmp -s "$template" "$dest"
+    cmp -s "$template" "$at"
   else
-    is_generated_rules "$dest"
+    is_generated_rules "$at"
   fi
 }
 
@@ -235,7 +287,7 @@ is_our_file() {
 # Anything else stays where it is, and is named. Either way DEST is then marked "-" in the record, which
 # outlives uninstall: a second run, or a later setup, must not take what is there for ours.
 remove_setup_file() {
-  local dest="$1" orig="$1.omadl-orig"
+  local dest="$1" orig="$1.omadl-orig" aside rc=0
   if through_symlink "$dest"; then
     if [[ -e $dest || -L $dest ]]; then
       echo "  Kept $dest: it is reached through a symlinked folder"
@@ -244,19 +296,28 @@ remove_setup_file() {
     return 0
   fi
   if is_our_file "$@"; then
-    sudo rm -f "$dest" || return 1
-  elif [[ -e $dest || -L $dest ]]; then
+    aside="$(set_aside "$dest")" || return 1
+    if is_our_file "$dest" "${2:-}" "$aside"; then
+      sudo rm -f -- "$aside" || return 1
+    else
+      put_back "$aside" "$dest" || return 1
+    fi
+  fi
+  if [[ -e $dest || -L $dest ]]; then
+    # Ours is gone, so whatever is here now is somebody's.
     echo "  Kept $dest: it was changed after setup, or setup did not write it"
     if [[ -e $orig || -L $orig ]]; then
       echo "  The file from before setup is still at $orig"
     fi
-    record_file "$dest" -
-    return 0
-  fi
-  # Also reached when an earlier run removed ours and then failed to put this back.
-  if [[ -e $orig || -L $orig ]]; then
-    sudo mv "$orig" "$dest" || return 1
-    echo "  Restored the $dest that was there before setup"
+  elif [[ -e $orig || -L $orig ]]; then
+    # Also reached when an earlier run removed ours and then failed to put this back.
+    put_if_absent "$orig" "$dest" || rc=$?
+    ((rc != 2)) || return 1
+    if ((rc == 0)); then
+      echo "  Restored the $dest that was there before setup"
+    else
+      echo "  Kept the new $dest; the file from before setup is still at $orig"
+    fi
   fi
   record_file "$dest" -
 }
