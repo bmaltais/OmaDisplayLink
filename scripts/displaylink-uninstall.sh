@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Remove the settings displaylink-configure.sh wrote.
+# Take OmaDisplayLink out of your own files, and say what is left on the system.
 #
 # Usage: displaylink-uninstall.sh [--preview]
 #   --preview   say what each step would do and change nothing
 #
-# Your monitors.lua is not touched: layout lines belong to you (or to a monitor tool).
-# The driver packages and displaylink.service are not touched either: nothing can prove they are still only
-# there because setup put them there, so removing them is the user's own command, printed at the end.
+# No sudo: only the marked block in your Hyprland environment file and the plugin's own state files are
+# removed. System files, the driver packages and the service are only listed, with the commands: nothing can
+# prove they are there because setup put them there. Your monitors.lua is not touched.
 # Testing override: OMADL_ETC (default /etc).
 set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -16,8 +16,7 @@ source "$SCRIPT_DIR/lib.sh"
 source "$SCRIPT_DIR/steps.sh"
 
 ETC="${OMADL_ETC:-/etc}"
-ROOT="$(repo_root)"
-ENV_FILE="${XDG_CONFIG_HOME:-$HOME/.config}/uwsm/env-hyprland"
+ENV_FILE="$(env_file)"
 STATE_DIR="$(state_dir)"
 case "${1:-}" in
   --preview) PREVIEW=1 ;;
@@ -25,110 +24,108 @@ case "${1:-}" in
   *) echo "Unknown option: $1" >&2; exit 2 ;;
 esac
 
-# Only early.conf is ours: other drop-ins in the directory are the administrator's and stay.
-remove_drop_in() {
-  local dir="$ETC/systemd/system/displaylink.service.d"
-  remove_setup_file "$dir/early.conf" "$ROOT/config/displaylink/displaylink-early.conf" || return 1
-  remove_setup_dir "$dir"
-}
+SETUP_FILES=(
+  "$ETC/modprobe.d/evdi.conf"
+  "$ETC/modules-load.d/evdi.conf"
+  "$ETC/udev/rules.d/99-drm-stable-names.rules"
+  "$ETC/systemd/system/displaylink.service.d/early.conf"
+)
 
 remove_env_block() {
-  [[ -f $ENV_FILE ]] || return 0
-  grep -qE 'BEGIN (OmaDisplayLink|omarchy-setup displaylink)' "$ENV_FILE" || return 0
-  cp "$ENV_FILE" "$ENV_FILE.bak.$(date +%s)"
-  python3 - "$ENV_FILE" <<'PY'
-import pathlib, sys
-path = pathlib.Path(sys.argv[1])
-text = path.read_text()
-for name in ("OmaDisplayLink", "omarchy-setup displaylink"):
-    start, end = f"# BEGIN {name}", f"# END {name}"
-    i = text.find(start)
-    j = text.find(end, i)
-    if i != -1 and j != -1:
-        text = (text[:i].rstrip("\n") + "\n" + text[j + len(end):].lstrip("\n")).lstrip("\n")
-        break
-path.write_text(text)
-PY
+  earlier_setup || return 0
+  edit_env_block "$ENV_FILE"
 }
 
-remove_setup_files() {
-  local conf="$ROOT/config/displaylink"
-  remove_setup_file "$ETC/modprobe.d/evdi.conf" "$conf/evdi.conf" &&
-    remove_setup_file "$ETC/modules-load.d/evdi.conf" "$conf/evdi-modules-load.conf" &&
-    remove_setup_file "$ETC/udev/rules.d/99-drm-stable-names.rules"
+# By name, including those earlier releases wrote; anything else in the folder stays.
+remove_state_files() {
+  local name
+  for name in pending-relogin notified-dock kept-files setup-files setup-files.tmp installed-packages added-packages confirmed-packages; do
+    rm -f -- "${STATE_DIR:?}/${name:?}" || return 1
+  done
+  rmdir -- "$STATE_DIR" 2>/dev/null || true
 }
 
-# Earlier releases installed an update hook; the plugin's status check also removes it.
-HOOK="$(legacy_hook)"
-HAS_HOOK=0
-[[ -e $HOOK ]] && HAS_HOOK=1
+there() { [[ -e $1 || -L $1 ]]; }
+
+# What setup, or an earlier release, may have left. Only printed.
+print_remaining() {
+  local file left found=()
+  for file in "${SETUP_FILES[@]}"; do
+    if there "$file"; then found+=("$file"); fi
+  done
+  if ((${#found[@]})); then
+    echo
+    echo "These setup files exist. Check each one; setup may not have written it. To remove one:"
+    for file in "${found[@]}"; do printf '  sudo rm %q\n' "$file"; done
+    echo "Then: sudo udevadm control --reload && sudo udevadm trigger --subsystem-match=drm && sudo systemctl daemon-reload"
+  fi
+
+  # Only .omadl-orig predates setup. The other copies may be setup's own settings (or yours), so no
+  # command here puts one of them back into effect.
+  found=()
+  local others=()
+  for file in "${SETUP_FILES[@]}"; do
+    if there "$file.omadl-orig"; then found+=("$(printf 'sudo mv -i %q %q' "$file.omadl-orig" "$file")"); fi
+    for left in "$file".omadl-old.* "$file".omadl-new "$file".bak.*; do
+      if there "$left"; then others+=("$left"); fi
+    done
+  done
+  if ((${#found[@]})); then
+    echo
+    echo "An earlier release kept the file that was there before setup. Check each one before restoring it,"
+    echo "after removing the file above:"
+    printf '  %s\n' "${found[@]}"
+  fi
+  if ((${#others[@]})); then
+    echo
+    echo "Other copies are beside those files. Look at each one, and remove it with sudo rm if unwanted:"
+    printf '  %q\n' "${others[@]}"
+  fi
+
+  if there "$(legacy_hook)"; then
+    echo
+    echo "An older release's update hook is still there. Unless you want it:"
+    printf '  rm %q\n' "$(legacy_hook)"
+  fi
+
+  if pacman -Q displaylink >/dev/null 2>&1; then
+    echo
+    echo "The driver is still installed. If nothing else needs it, remove it after the files above"
+    echo "(otherwise loading evdi fails at boot):"
+    echo "  sudo systemctl disable --now displaylink.service"
+    echo "  omarchy pkg drop displaylink evdi-dkms"
+  fi
+}
 
 cat <<'TXT'
 OmaDisplayLink uninstall
 
 This will, in order:
-  - remove the systemd drop-in
-  - remove the evdi module settings and the stable GPU names (udev rule)
-    (only files setup wrote and nobody changed since; anything else is kept and named)
   - remove the OmaDisplayLink block from your Hyprland environment file (a backup is kept)
-  - remove the old update hook, if an earlier release installed it and you did not edit it
+  - remove the plugin's own state files
 
-The driver (displaylink, evdi-dkms) and its service stay; the commands to remove them are
-printed at the end. Your monitor layout (monitors.lua) is left alone. The change is complete
-after you log out and back in.
+Nothing needs your password. System files, the driver and its service are not touched: what is there
+is listed at the end, with the commands to remove it. Your monitor layout (monitors.lua) is left alone.
 TXT
 echo
-if ! ask "Remove OmaDisplayLink's settings from this machine?"; then
+if ! ask "Remove OmaDisplayLink's settings from your files?"; then
   echo "Cancelled. Nothing was changed."
   exit 130
 fi
-((PREVIEW)) || need_sudo
 
-TOTAL=$((4 + HAS_HOOK))
-steps_begin "$TOTAL"
-
-step "Snapshot" "A system snapshot lets you roll back if something goes wrong."
-if ((PREVIEW)); then
-  step_would "offer to run: omarchy snapshot create"
-elif gum confirm "Take a system snapshot first? (recommended)"; then
-  omarchy snapshot create || step_skip "snapshot failed; continuing"
-else
-  step_skip "skipped"
-fi
-
-step "Early-start drop-in" "Removes setup's systemd drop-in for the DisplayLink service (other drop-ins stay)."
-run_step "remove the systemd drop-in" remove_drop_in || stop_flow
-run_step "reload systemd" sudo systemctl daemon-reload || stop_flow
-
-step "Remove the setup files" "Removes the evdi module settings and the stable GPU names."
-run_step "remove modprobe, modules-load and udev files" remove_setup_files || stop_flow
-run_step "reload udev rules" sudo udevadm control --reload || stop_flow
+steps_begin 2
 
 step "Hyprland environment" "Removes the OmaDisplayLink block from $ENV_FILE and keeps a backup."
 run_step "remove the block" remove_env_block || stop_flow
 
-if ((HAS_HOOK)); then
-  if legacy_hook_unmodified; then
-    step "Old update hook" "Removes the hook an earlier release installed."
-    run_step "remove the hook" remove_legacy_hook || stop_flow
-  else
-    step "Old update hook" "The hook differs from what a release wrote here (edited, or from another checkout), so it stays."
-    step_skip "kept $HOOK (to remove it: $ROOT/scripts/displaylink-aquamarine-patch.sh --remove-hook)"
-  fi
-fi
+step "Plugin state" "Removes the files the plugin keeps in $STATE_DIR."
+run_step "remove the state files" remove_state_files || stop_flow
 
 echo
 if ((PREVIEW)); then
-  echo "Preview only: nothing was changed."
+  echo "Preview only: nothing was changed. This is what would be left:"
 else
-  # The setup-files record stays: it says which files are no longer ours.
-  [[ ! -d $STATE_DIR ]] || find "$STATE_DIR" -mindepth 1 ! -name setup-files -delete
   echo "Done. Your monitors.lua still lists the dock screens; remove those lines if you do not want them."
   echo "Log out and back in to finish."
 fi
-if pacman -Q displaylink >/dev/null 2>&1; then
-  echo
-  echo "The driver is still installed. If nothing else needs it, remove it yourself:"
-  echo "  sudo systemctl disable --now displaylink.service"
-  echo "  omarchy pkg drop displaylink evdi-dkms"
-fi
+print_remaining

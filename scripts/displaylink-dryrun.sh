@@ -2,7 +2,7 @@
 # Run displaylink-configure.sh against throwaway copies of your Hyprland/UWSM files and show the diff.
 # Nothing is installed or reloaded: sudo and hyprctl reload are stubbed, HOME points at a temp dir.
 # Usage: displaylink-dryrun.sh [--fake-evdi] [configure options...]
-#   DRYRUN_CONFIGERRORS=text  make the stubbed `hyprctl configerrors` report an error, to exercise the rollback
+#   DRYRUN_CONFIGERRORS=text  make the stubbed `hyprctl configerrors` report an error after the reload, to exercise the rollback
 #   --fake-evdi  pretend two evdi outputs (DVI-I-1, DVI-I-2) exist, to exercise the monitors.lua merge
 set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -29,6 +29,8 @@ REAL_HYPRCTL="$(command -v hyprctl)"
 cat >"$SANDBOX/bin/sudo" <<'STUB'
 #!/bin/sh
 echo "[dry-run] sudo $*" >&2
+# configure reads the name of the temporary file it asks for.
+if [ "$1" = mktemp ]; then echo "<temporary-file>"; fi
 STUB
 cat >"$SANDBOX/bin/hyprctl" <<STUB
 #!/usr/bin/env bash
@@ -45,12 +47,13 @@ print(json.dumps(mons))'
   fi
   exit
 fi
-if [[ "\$1" == configerrors ]]; then echo "\${DRYRUN_CONFIGERRORS:-}"; exit 0; fi
+if [[ "\$1" == configerrors ]]; then [[ ! -e "$SANDBOX/reloaded" ]] || echo "\${DRYRUN_CONFIGERRORS:-}"; exit 0; fi
+if [[ "\$1" == reload ]]; then : >"$SANDBOX/reloaded"; fi
 echo "[dry-run] hyprctl \$*" >&2
 STUB
 chmod +x "$SANDBOX/bin/"*
 
-HOME="$SANDBOX/home" XDG_CONFIG_HOME="$SANDBOX/home/.config" PATH="$SANDBOX/bin:$PATH" \
+HOME="$SANDBOX/home" XDG_CONFIG_HOME="$SANDBOX/home/.config" XDG_STATE_HOME="$SANDBOX/home/state" PATH="$SANDBOX/bin:$PATH" \
   "$SCRIPT_DIR/displaylink-configure.sh" "${args[@]}" 2>&1 | sed "s#$SANDBOX#<sandbox>#g"
 
 echo

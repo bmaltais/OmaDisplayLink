@@ -34,7 +34,10 @@ else
 fi
 
 need_sudo
-sudo systemctl enable --now displaylink.service
+# Not enabled: the package's udev rule starts the service when a dock appears. This one start covers a
+# dock that is already plugged in.
+sudo systemctl start displaylink.service ||
+  echo "Could not start displaylink.service (is it masked?). Unless it is masked, the package's udev rule starts it when a dock appears." >&2
 echo
 systemctl --no-pager --full status displaylink.service || true
 echo

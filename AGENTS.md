@@ -28,7 +28,7 @@ Safe: product names (for example "Plugable UD-3900PDZ"), device-class vendor IDs
 
 - Prefer `omarchy pkg add` and `omarchy pkg aur add` over raw `pacman` / `yay`.
 - Hyprland variables needed before the compositor starts (`AQ_*`) go in `~/.config/uwsm/env-hyprland`, not only `hl.env()`.
-- System files (`/etc/modprobe.d`, `/etc/udev/rules.d`, systemd drop-ins) are installed by scripts with `sudo` in a visible terminal. `~/StartFS`-style FUSE checkouts cannot be read by root, so scripts stage files through `/tmp` (see `install_file` in `scripts/lib.sh`).
+- System files (`/etc/modprobe.d`, `/etc/udev/rules.d`, systemd drop-ins) are installed by scripts with `sudo` in a visible terminal. `~/StartFS`-style FUSE checkouts cannot be read by root, so scripts stage files through `/tmp` (see `put_new` in `scripts/lib.sh`). A system file is written only where nothing is there, and no script removes one.
 - Back up before editing Hyprland config; validate with `hyprctl reload` and `hyprctl configerrors` (`Hyprland --verify-config` can crash even on a valid config).
 - Do not rebuild or replace system libraries (Aquamarine, Hyprland): the plugin installs the DisplayLink driver and settings only. Anything the stock Arch packages lack is reported to the user, not patched.
 - Update `docs/displaylink.md` and the README in the same change as any behavior change.

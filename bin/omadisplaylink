@@ -3,8 +3,8 @@
 #
 #   omadisplaylink status [--json|--write]   what state the dock is in (--write feeds the bar icon)
 #   omadisplaylink setup [--preview]         guided install + configure, step by step
-#   omadisplaylink reinstall [--preview]     rebuild the evdi module and restart the service
-#   omadisplaylink uninstall [--preview]     remove the settings setup added (the driver stays)
+#   omadisplaylink reinstall [--preview]     rebuild all DKMS modules (evdi among them) and restart the service
+#   omadisplaylink uninstall [--preview]     remove the Hyprland block; list the system files and driver left
 #   omadisplaylink repair                    fix what status says is wrong (asks before it does anything)
 #   omadisplaylink relogin                   log out so a finished setup takes effect
 #   omadisplaylink report                    copy a sanitized report to the clipboard
@@ -107,9 +107,6 @@ compute_status() {
     esac
     return
   fi
-  # Earlier releases installed an update hook that called the Aquamarine patch script. The script is gone,
-  # so the hook would only notify "script is missing" after every omarchy update. An edited hook stays.
-  remove_legacy_hook
   if ! pacman -Q evdi-dkms displaylink >/dev/null 2>&1; then
     if dock_attached; then
       echo "unconfigured|setup|A DisplayLink dock is plugged in, but the driver is not installed."
@@ -250,6 +247,7 @@ cmd_setup() {
   echo "This will:"
   echo "  - install the DisplayLink driver packages (evdi-dkms and displaylink, from the AUR)"
   echo "  - write module, udev and Hyprland environment settings, and add your dock screens to monitors.lua"
+  echo "    (a system file that is already there is left as it is)"
   echo "  - ask you to log out and back in at the end"
   echo "Your password is asked for where a step needs it, and you can stop at any prompt."
   echo
@@ -275,7 +273,7 @@ cmd_setup() {
     run_step "install missing prerequisites" "$SCRIPTS/displaylink-prereqs.sh" || stop_flow
   fi
 
-  step "Install the driver" "Installs evdi-dkms (builds a kernel module, takes a minute or two) and displaylink, and enables the service."
+  step "Install the driver" "Installs evdi-dkms (builds a kernel module, takes a minute or two) and displaylink, and starts the service once. It is not enabled: the package starts it when a dock appears."
   run_step "install the driver packages" "$SCRIPTS/displaylink-install.sh" || stop_flow
 
   step "Configure Hyprland and the system" "Stable GPU names, early loading of evdi, the Hyprland environment, and monitor entries for the dock."
@@ -288,7 +286,7 @@ cmd_setup() {
     echo "Preview only: nothing was changed."
     return 0
   fi
-  local kept="${XDG_STATE_HOME:-$HOME/.local/state}/OmaDisplayLink/kept-files"
+  local kept="$STATE_DIR/kept-files"
   if ((!SIMULATE)) && [[ -s $kept ]]; then
     echo "  ! Setup left these files as they are; the dock may not work until you merge what it printed above:"
     sed 's/^/      /' "$kept"
@@ -321,14 +319,15 @@ cmd_reinstall() {
   need_gum
   echo "OmaDisplayLink reinstall"
   echo
-  echo "This rebuilds the evdi kernel module for the running kernel and restarts the DisplayLink service."
+  echo "This runs dkms autoinstall, which rebuilds all DKMS modules (evdi among them) for the running kernel,"
+  echo "and restarts the DisplayLink service."
   echo "Use it after a kernel update, or if the dock stopped working. It asks for your password."
   echo
   ask "Go ahead?" || { echo "Cancelled. Nothing was changed."; exit 130; }
   steps_begin 1
 
-  step "Rebuild the driver" "Rebuilds evdi with dkms for this kernel and restarts displaylink.service."
-  run_step "rebuild evdi and restart the service" "$SCRIPTS/displaylink-rebuild.sh" || stop_flow
+  step "Rebuild the driver" "Rebuilds all DKMS modules (dkms autoinstall) for this kernel and restarts displaylink.service."
+  run_step "rebuild the DKMS modules and restart the service" "$SCRIPTS/displaylink-rebuild.sh" || stop_flow
   echo
   if ((PREVIEW)); then
     echo "Preview only: nothing was changed."
