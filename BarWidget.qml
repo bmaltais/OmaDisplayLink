@@ -251,7 +251,7 @@ BarWidget {
               iconText: root.icons.uninstall
               foreground: root.bar.foreground
               fontFamily: root.bar.fontFamily
-              tooltipText: "Removes the Hyprland environment block and lists the system files and driver left, with the commands. Asks first."
+              tooltipText: "Removes the plugin's state files and lists what to delete by hand: the Hyprland block, system files and driver. Edits none of your files. Asks first."
               onClicked: root.run("uninstall")
             }
           }

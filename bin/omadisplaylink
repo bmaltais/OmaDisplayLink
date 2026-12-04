@@ -4,7 +4,7 @@
 #   omadisplaylink status [--json|--write]   what state the dock is in (--write feeds the bar icon)
 #   omadisplaylink setup [--preview]         guided install + configure, step by step
 #   omadisplaylink reinstall [--preview]     rebuild all DKMS modules (evdi among them) and restart the service
-#   omadisplaylink uninstall [--preview]     remove the Hyprland block; list the system files and driver left
+#   omadisplaylink uninstall [--preview]     remove the plugin's state; say what to delete by hand
 #   omadisplaylink repair                    fix what status says is wrong (asks before it does anything)
 #   omadisplaylink relogin                   log out so a finished setup takes effect
 #   omadisplaylink report                    copy a sanitized report to the clipboard
@@ -115,8 +115,9 @@ compute_status() {
     fi
     return
   fi
-  # Uninstall leaves the driver, so the packages alone do not mean set up: without the env block, offer setup
-  # again. A dock that already shows a picture was set up some other way and is left to work.
+  # The driver packages alone do not mean set up: without the env block (never written, or deleted by the user
+  # after an uninstall, which edits no file of theirs), offer setup. A dock that already shows a picture was set
+  # up some other way and is left to work.
   if ! earlier_setup && ! dock_live; then
     echo "unconfigured|setup|The driver is installed, but Hyprland is not set up for it."
     return
@@ -246,8 +247,9 @@ cmd_setup() {
   echo
   echo "This will:"
   echo "  - install the DisplayLink driver packages (evdi-dkms and displaylink, from the AUR)"
-  echo "  - write module, udev and Hyprland environment settings, and add your dock screens to monitors.lua"
-  echo "    (a system file that is already there is left as it is)"
+  echo "  - write module and udev settings, and add a block to your Hyprland environment file"
+  echo "    (a file or block that is already there is left as it is)"
+  echo "  - show the monitors.lua lines for your dock screens, for you to add if they do not appear"
   echo "  - ask you to log out and back in at the end"
   echo "Your password is asked for where a step needs it, and you can stop at any prompt."
   echo
@@ -276,8 +278,8 @@ cmd_setup() {
   step "Install the driver" "Installs evdi-dkms (builds a kernel module, takes a minute or two) and displaylink, and starts the service once. It is not enabled: the package starts it when a dock appears."
   run_step "install the driver packages" "$SCRIPTS/displaylink-install.sh" || stop_flow
 
-  step "Configure Hyprland and the system" "Stable GPU names, early loading of evdi, the Hyprland environment, and monitor entries for the dock."
-  run_step "write the settings" "$SCRIPTS/displaylink-configure.sh" --apply-monitors || stop_flow
+  step "Configure Hyprland and the system" "Stable GPU names, early loading of evdi, the Hyprland environment, and the monitor lines to add for the dock (monitors.lua is not edited)."
+  run_step "write the settings" "$SCRIPTS/displaylink-configure.sh" || stop_flow
 
   step "Finish" "If the dock screens are not active yet, you log out and back in with it attached; if they already are, nothing more is needed."
   if ((PREVIEW)); then
@@ -286,21 +288,18 @@ cmd_setup() {
     echo "Preview only: nothing was changed."
     return 0
   fi
-  local kept="$STATE_DIR/kept-files"
-  if ((!SIMULATE)) && [[ -s $kept ]]; then
-    echo "  ! Setup left these files as they are; the dock may not work until you merge what it printed above:"
-    sed 's/^/      /' "$kept"
+  local note="$STATE_DIR/to-merge"
+  if ((!SIMULATE)) && [[ -s $note ]]; then
+    echo "  ! Left for you to do by hand (also saved in $note):"
+    sed 's/^/      /' "$note"
   fi
-  if ((SIMULATE)); then
-    # The demo's card follows the flow: setup done, waiting for a login.
-    printf 'pending\nrelogin\n' >"$DEMO_FILE"
-  elif dock_live; then
+  if ((!SIMULATE)) && dock_live; then
     # The dock came up without a login (for example on an Intel or AMD GPU): nothing to wait for.
     cmd_status --write >/dev/null || true
     step_ok "setup finished, and the dock screens are already active"
     echo "The new settings are read at your next login; nothing to do now."
     return 0
-  else
+  elif ((!SIMULATE)); then
     mkdir -p "$STATE_DIR"
     : >"$PENDING_FILE"
   fi

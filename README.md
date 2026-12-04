@@ -27,11 +27,11 @@ DisplayLink docks are not ordinary USB-C or DisplayPort docks. They send video o
 - **A bar icon and a card** that say whether the dock is working and offer the one thing to do next: set up, log out to finish, repair, reinstall or uninstall.
 - **Guided setup** in a visible terminal: numbered steps, a plain-language line for each, and a question before anything changes.
 - **On NVIDIA**, nothing extra: Aquamarine 0.16.0 and newer (Hyprland's backend library) carries the CPU-copy fallback from [hyprwm/aquamarine#279](https://github.com/hyprwm/aquamarine/pull/279) that evdi outputs need. On an older Aquamarine the card offers **Update Omarchy** (or says to try later while the Arch mirror has no 0.16.0 yet).
-- An **uninstall** that takes its block out of your Hyprland environment and lists what is left on the system, a **diagnostic report** you can paste into an issue, and a **benchmark** of what the DisplayLink path costs.
+- An **uninstall** that edits none of your files and lists what to delete by hand, a **diagnostic report** you can paste into an issue, and a **benchmark** of what the DisplayLink path costs.
 
 Everything is a plain shell script you can read, and every change has a documented undo.
 
-Setup never replaces a system file: one that is already there stays, and setup prints what it would have written.
+Setup never rewrites or deletes a file of yours or of the system. A system file or Hyprland environment block that is already there stays, and setup prints what it would have written. `monitors.lua` is never written: setup shows the lines to add if the dock screens do not appear.
 
 ## Install walkthrough
 
@@ -77,7 +77,7 @@ Each step has a title, a line saying what it does, and a check mark when it is d
 | 2. Snapshot | The optional system snapshot | seconds |
 | 3. Check build tools and helpers | Installs anything missing that the next steps need (on stock Omarchy usually just `usbutils`) | seconds |
 | 4. Install the driver | Builds `evdi-dkms` (a kernel module) and installs `displaylink` from the AUR, then starts the service once. The service is not enabled: the package starts it when a dock appears | a minute or two |
-| 5. Configure Hyprland and the system | Stable GPU names, early loading of evdi (each only where no file is there yet), the Hyprland environment block, monitor entries for the dock (setup always passes `--apply-monitors`) | seconds |
+| 5. Configure Hyprland and the system | Stable GPU names, early loading of evdi (each only where no file is there yet), the Hyprland environment block (appended only if there is none), and the `monitors.lua` lines for you to add | seconds |
 | 6. Finish | Marks setup as waiting for a login | seconds |
 
 
@@ -105,7 +105,7 @@ If it turns **orange or red**, open the card: it says in a sentence what is wron
 
 ### Later: reinstall and uninstall
 
-The card's **Maintenance** row has **Reinstall** (runs `dkms autoinstall`, which rebuilds all DKMS modules, evdi among them, and restarts the service; for after a kernel update) and **Uninstall** (removes the Hyprland environment block and lists what is left, with the commands). Both open a terminal, list what they will do, and ask first. Uninstall leaves your `monitors.lua` alone.
+The card's **Maintenance** row has **Reinstall** (runs `dkms autoinstall`, which rebuilds all DKMS modules, evdi among them, and restarts the service; for after a kernel update) and **Uninstall** (removes the plugin's state files and lists what to delete by hand). Both open a terminal, list what they will do, and ask first.
 
 ## Manual install (command line)
 
@@ -159,9 +159,9 @@ Use **Uninstall** in the card's Maintenance row, or from a terminal:
 ./scripts/displaylink-uninstall.sh            # step by step, after a confirmation
 ```
 
-Uninstall needs no password. It removes the OmaDisplayLink block from `~/.config/uwsm/env-hyprland` (after a backup) and the plugin's own state files, nothing else. It then lists the system files, leftovers of earlier releases and the driver that are still there, with the commands to remove them; check each file first, since setup may not have written it. Your `monitors.lua` is left alone. The manual steps are in [docs/displaylink.md](docs/displaylink.md#undo).
+Uninstall needs no password and edits none of your files. It removes the plugin's own state files, then says what to delete by hand: the OmaDisplayLink block in `~/.config/uwsm/env-hyprland` and marked lines in `monitors.lua` (if present), and the system files, leftovers of earlier releases and driver that are still there, with the commands; check each file first, since setup may not have written it. The manual steps are in [docs/displaylink.md](docs/displaylink.md#undo).
 
-Run uninstall **before** removing the plugin: `omarchy plugin remove` alone leaves the environment block in place.
+The environment block stays until you delete it, with or without `omarchy plugin remove`.
 
 ## Contributing
 

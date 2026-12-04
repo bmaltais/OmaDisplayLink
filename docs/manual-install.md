@@ -9,8 +9,7 @@ cd OmaDisplayLink
 ./scripts/displaylink-detect.sh                   # what does this machine look like?
 ./scripts/displaylink-prereqs.sh                  # install anything the next steps need (--check only lists)
 ./scripts/displaylink-install.sh                  # evdi-dkms + displaylink driver
-./scripts/displaylink-dryrun.sh --apply-monitors  # optional: preview what configure would change
-./scripts/displaylink-configure.sh --apply-monitors  # the plugin's setup always passes --apply-monitors
+./scripts/displaylink-configure.sh                # settings; prints the monitors.lua lines to add if needed
 ```
 
 **NVIDIA only:** Aquamarine must be 0.16.0 or newer. Check with `./scripts/displaylink-gpu.sh --stale` (exit 0 means too old: run `omarchy update`; if `./scripts/displaylink-gpu.sh --mirror-behind` also exits 0, the synced package database has no 0.16.0 yet, so try again later).
@@ -25,7 +24,7 @@ Then **log out and back in with the dock attached** (or reboot), and plug it int
 bin/omadisplaylink status     # idle / ok / attention / pending / updating / unconfigured, with a reason
 bin/omadisplaylink setup      # install + configure, step by step
 bin/omadisplaylink reinstall  # rebuild all DKMS modules and restart the service
-bin/omadisplaylink uninstall  # remove the Hyprland block; list what is left
+bin/omadisplaylink uninstall  # remove the plugin's state; say what to delete by hand
 bin/omadisplaylink repair     # fix what status says is wrong (asks first)
 bin/omadisplaylink report     # copy a sanitized report to the clipboard
 bin/omadisplaylink doctor     # print that report
@@ -40,7 +39,7 @@ bin/omadisplaylink doctor     # print that report
 
 ## Undo
 
-Uninstall changes only your own files and prints the commands for the rest.
+Uninstall removes only the plugin's own state files and says what to delete by hand.
 
 ```bash
 ./scripts/displaylink-uninstall.sh --preview   # what it would do, nothing changed

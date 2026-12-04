@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Install generic DisplayLink system config and bind it to this machine.
-# A system file is written only where there is none; one that differs is left and listed at the end.
-# Usage: displaylink-configure.sh [--apply-monitors] [--no-modifiers]
-#   --apply-monitors  append hl.monitor lines for evdi outputs missing from ~/.config/hypr/monitors.lua
-#                     (never rewrites existing lines; rolls back if hyprctl configerrors shows new errors)
+# A system file is written only where there is none, and the Hyprland environment block is appended only
+# where there is none; a file that differs is left and listed at the end. monitors.lua is never written:
+# the lines for the dock screens are printed.
+# Usage: displaylink-configure.sh [--no-modifiers]
 #   --no-modifiers    also export AQ_NO_MODIFIERS=1 (NVIDIA workaround; can grey out native outputs)
 set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -12,11 +12,9 @@ source "$SCRIPT_DIR/lib.sh"
 
 ROOT="$(repo_root)"
 CONF="$ROOT/config/displaylink"
-APPLY_MONITORS=0
 NO_MODIFIERS=0
 for arg in "$@"; do
   case "$arg" in
-    --apply-monitors) APPLY_MONITORS=1 ;;
     --no-modifiers) NO_MODIFIERS=1 ;;
     *) echo "Unknown option: $arg" >&2; exit 2 ;;
   esac
@@ -24,8 +22,8 @@ done
 
 need_cmd sudo python3
 need_sudo
-kept_list="$(state_dir)/kept-files"
-rm -f "${kept_list:?}"
+merge_note="$(state_dir)/to-merge"
+rm -f "${merge_note:?}"
 
 pci="$(primary_gpu_pci || true)"
 tmp_rules="$(mktemp)"
@@ -59,9 +57,6 @@ if ((${#CREATED[@]})); then
   sudo systemctl daemon-reload
 fi
 
-env_path="$(env_file)"
-mkdir -p "$(dirname "$env_path")"
-touch "$env_path"
 block_file="$(mktemp)"
 {
   echo "# BEGIN OmaDisplayLink"
@@ -71,9 +66,8 @@ block_file="$(mktemp)"
   fi
   echo "# END OmaDisplayLink"
 } >"$block_file"
-edit_env_block "$env_path" "$block_file"
+append_env_block "$(env_file)" "$block_file"
 rm -f "${block_file:?}"
-echo "Updated $env_path"
 
 # Prints only the hl.monitor lines for evdi outputs that monitors.lua does not mention yet.
 # Existing lines (including disabled = true) are left alone. Notes go to stderr.
@@ -134,64 +128,27 @@ print("\n".join(out))
 PY
 }
 
-monitors_file="${XDG_CONFIG_HOME:-$HOME/.config}/hypr/monitors.lua"
+monitors="$(monitors_file)"
 echo
 echo "=== evdi outputs missing from monitors.lua ==="
-suggestion="$(suggest_monitors "$monitors_file" || true)"
+suggestion="$(suggest_monitors "$monitors" || true)"
 if [[ -z "$suggestion" ]]; then
   echo "(none)"
 else
-  printf '%s\n' "$suggestion"
-fi
-
-if (( APPLY_MONITORS )); then
-  if [[ -z "$suggestion" ]]; then
-    echo "Nothing to add; monitors.lua untouched."
-  else
-    mkdir -p "$(dirname "$monitors_file")"
-    backup=""
-    if [[ -f "$monitors_file" ]]; then
-      backup="$(mktemp "$monitors_file.bak.XXXXXX")"
-      cp -p "$monitors_file" "$backup"
-      echo "Backed up to $backup"
-    fi
-    # Errors that are there already are not a reason to roll back.
-    errors_before=""
-    if command -v hyprctl >/dev/null; then
-      errors_before="$(hyprctl configerrors 2>&1 || true)"
-    fi
-    {
-      echo
-      echo "-- Added by OmaDisplayLink displaylink-configure.sh"
-      printf '%s\n' "$suggestion"
-    } >>"$monitors_file"
-    echo "Appended to $monitors_file"
-    if command -v hyprctl >/dev/null; then
-      hyprctl reload >/dev/null || true
-      errors="$(hyprctl configerrors 2>&1 | grep -vxF -e "$errors_before" | grep '[^[:space:]]' || true)"
-      if [[ -n "$errors" ]]; then
-        echo "hyprctl reports new config errors; restoring the previous monitors.lua:" >&2
-        echo "$errors" >&2
-        if [[ -n "$backup" ]]; then
-          cp "$backup" "$monitors_file"
-        else
-          # Through a link that pointed at nothing, the append created the target; the link stays.
-          target="$(realpath -m "$monitors_file")"
-          rm -f "${target:?}"
-        fi
-        hyprctl reload >/dev/null || true
-        exit 1
-      fi
-    fi
-  fi
+  nl=$'\n'
+  note="If the dock screens do not appear, add these lines to $monitors:$nl    -- Added by OmaDisplayLink$nl    ${suggestion//$nl/$nl    }"
+  printf '%s\n' "$note"
+  MERGE+="$note"$'\n'
 fi
 
 if ((${#KEPT[@]})); then
-  mkdir -p "$(state_dir)"
-  printf '%s\n' "${KEPT[@]}" >"$kept_list"
   echo
   echo "Left as they are; merge by hand what is printed above if the dock does not work:"
-  sed 's/^/    /' "$kept_list"
+  printf '    %s\n' "${KEPT[@]}"
+fi
+if [[ -n $MERGE ]]; then
+  mkdir -p "$(state_dir)"
+  printf '%s' "$MERGE" >"$merge_note"
 fi
 
 echo

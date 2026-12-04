@@ -13,7 +13,7 @@ docs/development.md        # the plugin's test session and demo mode
 screenshots/ + preview.png  # source captures and the marketplace preview (scripts/make-preview.sh)
 docs/images/               # README screenshots, captured in the demo mode (no personal data: crop the bar clock and test labels out)
 config/displaylink/        # generic templates
-scripts/displaylink-*.sh   # detect / install / configure / gpu / rebuild / uninstall / benchmark / dryrun
+scripts/displaylink-*.sh   # detect / install / configure / gpu / rebuild / uninstall / benchmark
 scripts/steps.sh           # numbered-step output shared by setup, reinstall and uninstall (PREVIEW=1 changes nothing)
 scripts/lib.sh             # shared helpers
 ```
@@ -29,7 +29,7 @@ Safe: product names (for example "Plugable UD-3900PDZ"), device-class vendor IDs
 - Prefer `omarchy pkg add` and `omarchy pkg aur add` over raw `pacman` / `yay`.
 - Hyprland variables needed before the compositor starts (`AQ_*`) go in `~/.config/uwsm/env-hyprland`, not only `hl.env()`.
 - System files (`/etc/modprobe.d`, `/etc/udev/rules.d`, systemd drop-ins) are installed by scripts with `sudo` in a visible terminal. `~/StartFS`-style FUSE checkouts cannot be read by root, so scripts stage files through `/tmp` (see `put_new` in `scripts/lib.sh`). A system file is written only where nothing is there, and no script removes one.
-- Back up before editing Hyprland config; validate with `hyprctl reload` and `hyprctl configerrors` (`Hyprland --verify-config` can crash even on a valid config).
+- Never rewrite, truncate, restore or delete a file the plugin did not create as its own state, user files included. The env block is only appended where there is none; `monitors.lua` is never written. When checking Hyprland config by hand, use `hyprctl reload` and `hyprctl configerrors` (`Hyprland --verify-config` can crash even on a valid config).
 - Do not rebuild or replace system libraries (Aquamarine, Hyprland): the plugin installs the DisplayLink driver and settings only. Anything the stock Arch packages lack is reported to the user, not patched.
 - Update `docs/displaylink.md` and the README in the same change as any behavior change.
 - Comments explain non-obvious constraints, not the author's machine.
