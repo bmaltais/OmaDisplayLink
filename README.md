@@ -157,7 +157,7 @@ Use **Uninstall** in the card's Maintenance row, or from a terminal:
 ./scripts/displaylink-uninstall.sh            # step by step, after a confirmation
 ```
 
-It stops the service, removes the setup files and the Hyprland environment block, removes the old update hook if an earlier release installed it, and removes the packages setup installed. A setup file or hook you changed is kept (setup does not overwrite your files either), and a file an earlier release replaced is put back. Your `monitors.lua` is left alone. The manual steps are in [docs/displaylink.md](docs/displaylink.md#undo).
+It stops the service, removes the setup files and the Hyprland environment block, removes the old update hook if an earlier release installed it, and removes the packages its record shows setup installed (after a setup from 0.2.3 or earlier, they stay). A setup file or hook you changed is kept (setup does not overwrite your files either), and a file an earlier release replaced is put back. Your `monitors.lua` is left alone. The manual steps are in [docs/displaylink.md](docs/displaylink.md#undo).
 
 ## Contributing
 

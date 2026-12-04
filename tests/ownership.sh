@@ -105,6 +105,30 @@ check "no record, udev rule with an added line: stays" "# mine" "$(tail -n1 "$ru
 fresh; old_setup; generated >"$rules"; install_file "$work/template" "$rules" 2>/dev/null; remove_setup_file "$rules" >/dev/null
 check "an older generated rule is not restored on uninstall" "(none)" "$(content "$rules")"
 
+# Someone else's change lands just before the privileged command that acts on DEST: sudo CMD ... DEST ...
+meanwhile() { # CMD ARGNO
+  eval "sudo() { if [[ \$1 == $1 && \${$2} == \"\$dest\" ]]; then echo meanwhile >\"\$dest\"; fi; \"\$@\"; }"
+}
+calm() { sudo() { "$@"; }; }
+
+fresh; put; echo admin >"$dest.omadl-orig"; meanwhile ln 5; take; calm
+check "a file created before the restore is not overwritten" meanwhile "$(content "$dest")"
+check "and the original is kept" admin "$(content "$dest.omadl-orig")"
+
+fresh; put; meanwhile mv 4; take; calm
+check "an edit made just before the removal survives" meanwhile "$(content "$dest")"
+
+fresh; put; echo newer >"$work/template"; meanwhile mv 4; put; calm
+check "an edit made just before a replacement survives" meanwhile "$(content "$dest")"
+check "and no working copy is left" evdi.conf "$(ls "$work/etc")"
+
+fresh; meanwhile ln 5; put; calm
+check "a file created just before the first write survives" meanwhile "$(content "$dest")"
+echo ours >"$work/template"
+
+fresh; put; echo target >"$work/etc/target"; ln -s target "$dest.omadl-orig"; take
+check "a symlink original is restored as a symlink" target "$(readlink "$dest")"
+
 hook=$(legacy_hook)
 # What `displaylink-aquamarine-patch.sh --install-hook` of 0.1.x wrote: its heredoc, expanded as it did.
 old_hook() { # [SCRIPT_DIR]
