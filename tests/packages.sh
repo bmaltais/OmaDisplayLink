@@ -23,8 +23,11 @@ check() { # name expected actual
 drop() { packages_to_drop | tr '\n' ' ' | sed 's/ $//'; }
 
 export OMADL_ETC=$work/etc
-fresh() { rm -rf "$XDG_STATE_HOME" "$OMADL_ETC"; mkdir -p "$OMADL_ETC/modprobe.d"; }
-earlier_setup() { touch "$OMADL_ETC/modprobe.d/evdi.conf"; }
+export XDG_CONFIG_HOME=$work/config
+fresh() { rm -rf "$XDG_STATE_HOME" "$XDG_CONFIG_HOME"; }
+old_setup() { mkdir -p "$XDG_CONFIG_HOME/uwsm"; echo '# BEGIN OmaDisplayLink' >"$XDG_CONFIG_HOME/uwsm/env-hyprland"; }
+driver=1
+pacman() { ((driver)); }
 
 fresh
 check "no record (setup before 0.2.4): both, as before" "displaylink evdi-dkms" "$(drop)"
@@ -38,7 +41,10 @@ check "setup installs evdi-dkms: both go" "displaylink evdi-dkms" "$(drop)"
 record_setup 1
 check "setup again (evdi now there): the record keeps evdi-dkms" "displaylink evdi-dkms" "$(drop)"
 
-fresh; earlier_setup; record_setup 1
+fresh; old_setup; record_setup 1
 check "setup again after a 0.2.3 setup: no record, both go" "displaylink evdi-dkms" "$(drop)"
+
+fresh; driver=0
+check "no record and no driver (uninstall run twice): evdi stays" "displaylink" "$(drop)"
 
 exit $((fails > 0))
