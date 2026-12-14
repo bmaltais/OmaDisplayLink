@@ -70,10 +70,10 @@ Before it, `./scripts/displaylink-prereqs.sh` installs anything missing that the
 What the install script does:
 
 - Installs `dkms`, `usbutils`, and headers for the **running** kernel from the Arch repos
-- Checks for `evdi-dkms` and `displaylink` (`pacman -T`, so `evdi-dkms-git` counts for `evdi-dkms`). It builds nothing from the AUR: if either is missing, it prints `yay -S` for the missing ones, to run in another terminal, and waits. Press Enter to check again. If there is no terminal to answer, it stops with an error; run it again later and it carries on
+- Checks for `evdi-dkms` and `displaylink` (`pacman -T`, so `evdi-dkms-git` counts for `evdi-dkms`). It builds nothing from the AUR: if either is missing, it prints `yay --diffmenu -S` for the missing ones, to run in another terminal, and waits. Press Enter to check again. If there is no terminal to answer, it stops with an error; run it again later and it carries on
 - Starts no service. For a dock that is already plugged in, the command it prints includes `sudo systemctl start displaylink.service`; otherwise the `displaylink` package's udev rule (`/usr/lib/udev/rules.d/99-displaylink.rules`) starts it when a dock appears
 
-The two packages are AUR recipes that this plugin does not check. `yay` shows each one before it builds: read them ([evdi-dkms](https://aur.archlinux.org/packages/evdi-dkms), [displaylink](https://aur.archlinux.org/packages/displaylink)). The plugin does not use `omarchy pkg aur add`, which skips that review.
+The two packages are AUR recipes that this plugin does not check. `--diffmenu` makes `yay` ask which diffs to show: choose All to read both before they build ([evdi-dkms](https://aur.archlinux.org/packages/evdi-dkms), [displaylink](https://aur.archlinux.org/packages/displaylink)). The plugin does not use `omarchy pkg aur add`, which passes `--noconfirm` and so skips that review.
 
 On a very new kernel, `evdi-dkms` may fail to compile. Then try `evdi-dkms-git` (check that it is actually newer than `evdi-dkms` first; it is not always).
 
@@ -151,7 +151,7 @@ ERR from aquamarine ]: drm: Buffer failed to import to KMS
 
 Things to know:
 
-- **Older Aquamarine.** `./scripts/displaylink-gpu.sh --stale` exits 0 when DisplayLink is installed, Hyprland renders on NVIDIA and Aquamarine is older than 0.16.0. The plugin's card then offers **Update Omarchy**, unless the synced package database (`pacman -Si aquamarine`, as of the last `pacman -Sy`; no network) still lists an older Aquamarine: `--mirror-behind` exits 0 then, and the card says the Arch mirror has no 0.16.0 yet and to try again later.
+- **Older Aquamarine.** `./scripts/displaylink-gpu.sh --stale` exits 0 when DisplayLink is installed, Hyprland renders on NVIDIA and Aquamarine is older than 0.16.0. The plugin's card then says to run `omarchy update` yourself and log out and back in (it never runs it), unless the synced package database (`pacman -Si aquamarine`, as of the last `pacman -Sy`; no network) still lists an older Aquamarine: `--mirror-behind` exits 0 then, and the card says the Arch mirror has no 0.16.0 yet and to try again later.
 - **Earlier releases patched Aquamarine themselves** (`<ver>-1.N` rebuilt locally, plus an update hook). Nothing removes that hook: `scripts/displaylink-aquamarine-patch.sh`, which it calls, is now a stub that does nothing. If you do not want the hook, remove it with `rm ~/.config/omarchy/hooks/post-update.d/displaylink-aquamarine.hook`. `--stale` accepts a build that carries the fix, and the patched library is replaced by Arch's package at the next `omarchy update`.
 - **Do not `IgnorePkg` Aquamarine.** Hyprland and Aquamarine are versioned together; holding it back breaks Hyprland updates.
 - **It costs CPU.** Every frame for the evdi screen is read back and copied. A tester measured about 16–20% of one core while content changes, on a small panel; a 1080p screen costs more. Measure it on your hardware.

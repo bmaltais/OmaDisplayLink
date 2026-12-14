@@ -18,6 +18,16 @@ monitors_file() { echo "${XDG_CONFIG_HOME:-$HOME/.config}/hypr/monitors.lua"; }
 # Something is at PATH that is not a regular file or a link to one (a dangling link, a folder, a FIFO).
 # A user file in that state is neither read nor written: a FIFO would block the reader.
 odd_target() { [[ -e $1 || -L $1 ]] && [[ ! -f $1 ]]; }
+# write_state FILE: stdin becomes the plugin's own state FILE, in place (the bar watches the file). Refuses a link
+# or anything that is not a plain file, so a stray link is not followed and a FIFO does not block the write.
+write_state() {
+  if [[ -L $1 ]] || [[ -e $1 && ! -f $1 ]]; then
+    echo "Not writing $1: it is a link or not a regular file." >&2
+    return 1
+  fi
+  # An absent file is created with O_EXCL, which follows no link that appeared since the check.
+  if [[ -e $1 ]]; then cat >"$1"; else (set -o noclobber && cat >"$1"); fi
+}
 earlier_setup() {
   local file
   file="$(env_file)"
@@ -90,12 +100,16 @@ put_new() {
 # append_env_block FILE BLOCK: append the contents of BLOCK to FILE, creating it if absent, unless FILE
 # already has a marked block. Appending keeps the file's inode, ACL and any symlink. FILE is never
 # rewritten: a block that differs is left for the user to merge. Anything that is not a regular file
-# or a link to one is left alone and listed.
+# or a link to one, or is not writable, is left alone and listed.
 append_env_block() {
   local file="$1" block current sep=""
   block="$(cat -- "$2")" || return 1
   if odd_target "$file"; then
     leave_alone "$file" "it is not a regular file, or a link to one" "$2"
+    return 0
+  fi
+  if [[ -e $file && ! -w $file ]]; then
+    leave_alone "$file" "it is not writable" "$2"
     return 0
   fi
   if grep -qsE '^# BEGIN (OmaDisplayLink|omarchy-setup displaylink)' "$file"; then

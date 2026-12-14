@@ -11,16 +11,14 @@ need_cmd omarchy pacman
 kver="$(uname -r)"
 echo "Running kernel: $kver"
 
+# The kernel package's base name (several packages can own the modules folder, so pacman -Qo is not used).
+modules="${OMADL_MODULES:-/usr/lib/modules}/$kver"
 header_pkg=""
-if [[ -d "/usr/lib/modules/$kver/build" ]]; then
+if [[ -d "$modules/build" ]]; then
   echo "Kernel headers already present for $kver"
 else
-  kpkg="$(pacman -Qo "/usr/lib/modules/$kver" 2>/dev/null | awk '{print $5}' || true)"
-  if [[ -n "$kpkg" ]]; then
-    header_pkg="${kpkg}-headers"
-  else
-    header_pkg="linux-headers"
-  fi
+  kbase="$(cat -- "$modules/pkgbase" 2>/dev/null || true)"
+  header_pkg="${kbase:-linux}-headers"
   echo "Installing $header_pkg"
 fi
 
@@ -28,9 +26,15 @@ omarchy pkg add dkms usbutils ${header_pkg:-}
 
 # pacman -T lists what is missing and honours provides (evdi-dkms-git counts for evdi-dkms).
 missing=()
+# Exit 0 from pacman means nothing is missing; a failure with nothing listed is an error, not "installed".
 driver_missing() {
-  mapfile -t missing < <(pacman -T evdi-dkms displaylink || true)
-  ((${#missing[@]}))
+  local out
+  if out="$(pacman -T evdi-dkms displaylink)"; then
+    missing=()
+    return 1
+  fi
+  [[ -n $out ]] || { echo "pacman -T failed without naming a package; stopping." >&2; exit 1; }
+  mapfile -t missing <<<"$out"
 }
 
 if driver_missing; then
@@ -40,9 +44,10 @@ The driver packages are in the AUR. Setup does not build them, because it cannot
 does. Missing: ${missing[*]}
 
 In another terminal, run:
-  yay -S ${missing[*]}
+  yay --diffmenu -S ${missing[*]}
   sudo systemctl start displaylink.service
-yay shows each recipe before it builds it. Please read them: they are not checked by this plugin.
+These are recipes this plugin does not check. --diffmenu makes yay ask which diffs to show: choose All to
+read both recipes before they build.
   https://aur.archlinux.org/packages/evdi-dkms
   https://aur.archlinux.org/packages/displaylink
 The second command is for a dock that is already plugged in; otherwise the package starts the service

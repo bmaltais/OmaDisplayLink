@@ -17,6 +17,7 @@ done
 cat >"$work/bin/pacman" <<STUB
 #!/bin/sh
 [ "\$1" = -T ] || exit 1
+[ -f "$work/error" ] && exit 1
 [ -s "$work/missing" ] || exit 0
 if [ -f "$work/arrive_after" ]; then
   n=\$(cat "$work/arrive_after"); n=\$((n - 1)); echo "\$n" >"$work/arrive_after"
@@ -27,6 +28,10 @@ exit 127
 STUB
 chmod +x "$work/bin/"*
 export PATH="$work/bin:$PATH"
+# A fake modules folder for the running kernel; headers present unless a test says otherwise.
+export OMADL_MODULES=$work/modules
+kdir=$OMADL_MODULES/$(uname -r)
+mkdir -p "$kdir/build"
 
 check() { # name expected actual
   if [[ $2 == "$3" ]]; then
@@ -46,15 +51,13 @@ printf '\n' >"$work/enter"
 printf 'evdi-dkms\ndisplaylink\n' >"$work/missing"
 run "$work/eof"
 check "driver missing and no answer: fails" 1 $?
-check "it prints the yay line for what is missing" 1 "$(grep -cx '  yay -S evdi-dkms displaylink' "$work/out")"
+check "it prints the yay line for what is missing" 1 "$(grep -cx '  yay --diffmenu -S evdi-dkms displaylink' "$work/out")"
 check "and stops without a loop, naming how to carry on" 1 "$(grep -c 'run it again' "$work/out")"
-# The headers package depends on the machine running the test, so only the start of the line is compared.
-check "only the repo packages are installed; no yay, sudo, systemctl or AUR call" "1 1" \
-  "$(grep -c . "$work/calls") $(grep -c '^omarchy pkg add dkms usbutils' "$work/calls")"
+check "only the repo packages are installed; no yay, sudo, systemctl or AUR call" "omarchy pkg add dkms usbutils" "$(paste -sd'|' "$work/calls")"
 
 printf 'displaylink\n' >"$work/missing"
 run "$work/eof"
-check "only the missing one is named" 1 "$(grep -cx '  yay -S displaylink' "$work/out")"
+check "only the missing one is named" 1 "$(grep -cx '  yay --diffmenu -S displaylink' "$work/out")"
 
 printf 'evdi-dkms\n' >"$work/missing"
 echo 2 >"$work/arrive_after"
@@ -73,5 +76,21 @@ rm -f "$work/arrive_after"
 run "$work/eof"
 check "already installed: succeeds without a prompt" "0 0" "$? $(grep -c 'Press Enter' "$work/out")"
 check "and calls only omarchy pkg add" 0 "$(grep -vc '^omarchy pkg add ' "$work/calls")"
+
+# The headers package is named after the kernel's pkgbase, which is one name even when several packages own the folder.
+rmdir "$kdir/build"
+run "$work/eof"
+check "no pkgbase file: linux-headers" "omarchy pkg add dkms usbutils linux-headers" "$(paste -sd'|' "$work/calls")"
+printf 'linux-zen\n' >"$kdir/pkgbase"
+run "$work/eof"
+check "pkgbase linux-zen: linux-zen-headers" "omarchy pkg add dkms usbutils linux-zen-headers" "$(paste -sd'|' "$work/calls")"
+mkdir "$kdir/build"
+
+# pacman -T that fails without naming a package is an error, not "installed".
+printf 'evdi-dkms\n' >"$work/missing"
+: >"$work/error"
+run "$work/enter"
+check "pacman -T fails with no output: stops with an error" "1 1 0" "$? $(grep -c 'failed without naming' "$work/out") $(grep -c 'is installed\|are installed' "$work/out")"
+rm -f "$work/error"
 
 exit $((fails > 0))
