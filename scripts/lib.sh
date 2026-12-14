@@ -108,13 +108,13 @@ append_env_block() {
     leave_alone "$file" "it is not a regular file, or a link to one" "$2"
     return 0
   fi
-  if [[ -e $file && ! -w $file ]]; then
-    leave_alone "$file" "it is not writable" "$2"
-    return 0
-  fi
   if grep -qsE '^# BEGIN (OmaDisplayLink|omarchy-setup displaylink)' "$file"; then
     current="$(sed -nE '/^# BEGIN (OmaDisplayLink|omarchy-setup displaylink)/,/^# END (OmaDisplayLink|omarchy-setup displaylink)/p' "$file")"
     [[ $current == "$block" ]] || leave_alone "$file" "it already has a block that differs" "$2"
+    return 0
+  fi
+  if [[ -e $file && ! -w $file ]]; then
+    leave_alone "$file" "it is not writable" "$2"
     return 0
   fi
   if [[ -s $file ]]; then

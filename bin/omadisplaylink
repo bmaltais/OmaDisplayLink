@@ -279,10 +279,10 @@ cmd_setup() {
     run_step "install missing prerequisites" "$SCRIPTS/displaylink-prereqs.sh" || stop_flow
   fi
 
-  step "Install the driver" "Installs dkms, usbutils and the kernel headers, then checks for evdi-dkms and displaylink. If either is missing, it prints the yay command for another terminal and waits for you."
+  step "Install the driver" "Installs the kernel headers and dkms, then checks the two AUR driver packages. If one is missing, it says what to run."
   run_step "check the driver packages" "$SCRIPTS/displaylink-install.sh" || stop_flow
 
-  step "Configure Hyprland and the system" "Stable GPU names, early loading of evdi, the Hyprland environment, and the monitor lines to add for the dock (monitors.lua is not edited)."
+  step "Configure Hyprland and the system" "Stable GPU names, early loading of evdi, the Hyprland environment, and monitor lines for you to add."
   run_step "write the settings" "$SCRIPTS/displaylink-configure.sh" || stop_flow
 
   step "Finish" "If the dock screens are not active yet, you log out and back in with it attached; if they already are, nothing more is needed."

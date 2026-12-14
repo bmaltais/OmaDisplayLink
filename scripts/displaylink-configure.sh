@@ -70,7 +70,6 @@ if ((${#CREATED[@]})); then
   sudo systemctl daemon-reload
 fi
 
-
 # Prints only the hl.monitor lines for evdi outputs that monitors.lua does not mention yet.
 # Existing lines (including disabled = true) are left alone. Notes go to stderr.
 suggest_monitors() {
