@@ -15,8 +15,13 @@ state_dir() { echo "${XDG_STATE_HOME:-$HOME/.local/state}/OmaDisplayLink"; }
 # The env block is what configure writes outside /etc, so it says an earlier setup ran here.
 env_file() { echo "${XDG_CONFIG_HOME:-$HOME/.config}/uwsm/env-hyprland"; }
 monitors_file() { echo "${XDG_CONFIG_HOME:-$HOME/.config}/hypr/monitors.lua"; }
+# Something is at PATH that is not a regular file or a link to one (a dangling link, a folder, a FIFO).
+# A user file in that state is neither read nor written: a FIFO would block the reader.
+odd_target() { [[ -e $1 || -L $1 ]] && [[ ! -f $1 ]]; }
 earlier_setup() {
-  grep -qsE '^# BEGIN (OmaDisplayLink|omarchy-setup displaylink)' "$(env_file)"
+  local file
+  file="$(env_file)"
+  [[ -f $file ]] && grep -qsE '^# BEGIN (OmaDisplayLink|omarchy-setup displaylink)' "$file"
 }
 
 need_cmd() {
@@ -84,10 +89,15 @@ put_new() {
 
 # append_env_block FILE BLOCK: append the contents of BLOCK to FILE, creating it if absent, unless FILE
 # already has a marked block. Appending keeps the file's inode, ACL and any symlink. FILE is never
-# rewritten: a block that differs is left for the user to merge.
+# rewritten: a block that differs is left for the user to merge. Anything that is not a regular file
+# or a link to one is left alone and listed.
 append_env_block() {
   local file="$1" block current sep=""
   block="$(cat -- "$2")" || return 1
+  if odd_target "$file"; then
+    leave_alone "$file" "it is not a regular file, or a link to one" "$2"
+    return 0
+  fi
   if grep -qsE '^# BEGIN (OmaDisplayLink|omarchy-setup displaylink)' "$file"; then
     current="$(sed -nE '/^# BEGIN (OmaDisplayLink|omarchy-setup displaylink)/,/^# END (OmaDisplayLink|omarchy-setup displaylink)/p' "$file")"
     [[ $current == "$block" ]] || leave_alone "$file" "it already has a block that differs" "$2"
@@ -98,7 +108,10 @@ append_env_block() {
     # The last line may have no newline; the block must not be glued to it.
     [[ -z $(tail -c1 -- "$file") ]] || sep=$'\n\n'
   fi
-  mkdir -p -- "$(dirname -- "$file")" && printf '%s%s\n' "$sep" "$block" >>"$file" || return 1
+  # noclobber creates with O_EXCL, which follows no link that appeared since the check above.
+  mkdir -p -- "$(dirname -- "$file")" || return 1
+  [[ -e $file ]] || (set -o noclobber && : >"$file") || return 1
+  printf '%s%s\n' "$sep" "$block" >>"$file" || return 1
   echo "Added the OmaDisplayLink block to $file"
 }
 

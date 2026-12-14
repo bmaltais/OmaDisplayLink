@@ -49,7 +49,7 @@ print_remaining() {
     echo "Delete the block from the '# BEGIN' line to the '# END' line (OmaDisplayLink or omarchy-setup displaylink)"
     echo "in $(env_file), then log out and back in."
   fi
-  if grep -qsE '^[[:space:]]*-- Added by (OmaDisplayLink|omarchy-setup displaylink)' "$monitors"; then
+  if [[ -f $monitors ]] && grep -qsE '^[[:space:]]*-- Added by (OmaDisplayLink|omarchy-setup displaylink)' "$monitors"; then
     echo
     echo "Delete the hl.monitor lines under '-- Added by ...' in $monitors,"
     echo "unless you want to keep them."

@@ -82,7 +82,7 @@ except Exception as e:
     print(f"could not read hyprctl monitors: {e}", file=sys.stderr)
     raise SystemExit(0)
 
-text = open(path).read() if os.path.exists(path) else ""
+text = open(path).read() if os.path.isfile(path) else ""
 code = [l for l in text.splitlines() if not l.lstrip().startswith("--")]
 configured = set()
 right = 0.0

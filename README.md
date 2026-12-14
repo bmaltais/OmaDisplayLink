@@ -76,7 +76,7 @@ Each step has a title, a line saying what it does, and a check mark when it is d
 | 1. Check this machine | Looks at your GPU, dock and kernel headers. Changes nothing | seconds |
 | 2. Snapshot | The optional system snapshot | seconds |
 | 3. Check build tools and helpers | Installs anything missing that the next steps need (on stock Omarchy usually just `usbutils`) | seconds |
-| 4. Install the driver | Builds `evdi-dkms` (a kernel module) and installs `displaylink` from the AUR, then starts the service once. The service is not enabled: the package starts it when a dock appears | a minute or two |
+| 4. Install the driver | Installs `dkms`, `usbutils` and the kernel headers, then checks for `evdi-dkms` and `displaylink` (AUR). If either is missing, it prints the `yay` command to run in another terminal and waits for you. Setup builds no AUR package itself | seconds, plus your build |
 | 5. Configure Hyprland and the system | Stable GPU names, early loading of evdi (each only where no file is there yet), the Hyprland environment block (appended only if there is none), and the `monitors.lua` lines for you to add | seconds |
 | 6. Finish | Marks setup as waiting for a login | seconds |
 
@@ -177,4 +177,4 @@ DisplayLink Omarchy, DisplayLink Hyprland, DisplayLink Arch Linux, DisplayLink W
 
 ## License
 
-[MIT](LICENSE). The `displaylink` driver is proprietary and installed from the AUR under its own license.
+[MIT](LICENSE). The `displaylink` driver is proprietary and comes from the AUR, installed by you, under its own license.

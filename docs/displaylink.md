@@ -69,9 +69,11 @@ Before it, `./scripts/displaylink-prereqs.sh` installs anything missing that the
 
 What the install script does:
 
-- Installs `dkms`, `usbutils`, and headers for the **running** kernel
-- Builds `evdi-dkms` and `displaylink` from the AUR via `omarchy pkg aur add`
-- Starts `displaylink.service` once, and says so if it cannot (for example when masked). It does not enable it: the `displaylink` package's udev rule (`/usr/lib/udev/rules.d/99-displaylink.rules`) starts it when a dock appears
+- Installs `dkms`, `usbutils`, and headers for the **running** kernel from the Arch repos
+- Checks for `evdi-dkms` and `displaylink` (`pacman -T`, so `evdi-dkms-git` counts for `evdi-dkms`). It builds nothing from the AUR: if either is missing, it prints `yay -S` for the missing ones, to run in another terminal, and waits. Press Enter to check again. If there is no terminal to answer, it stops with an error; run it again later and it carries on
+- Starts no service. For a dock that is already plugged in, the command it prints includes `sudo systemctl start displaylink.service`; otherwise the `displaylink` package's udev rule (`/usr/lib/udev/rules.d/99-displaylink.rules`) starts it when a dock appears
+
+The two packages are AUR recipes that this plugin does not check. `yay` shows each one before it builds: read them ([evdi-dkms](https://aur.archlinux.org/packages/evdi-dkms), [displaylink](https://aur.archlinux.org/packages/displaylink)). The plugin does not use `omarchy pkg aur add`, which skips that review.
 
 On a very new kernel, `evdi-dkms` may fail to compile. Then try `evdi-dkms-git` (check that it is actually newer than `evdi-dkms` first; it is not always).
 

@@ -246,7 +246,8 @@ cmd_setup() {
   echo "OmaDisplayLink setup"
   echo
   echo "This will:"
-  echo "  - install the DisplayLink driver packages (evdi-dkms and displaylink, from the AUR)"
+  echo "  - install what the driver needs from the Arch repos, and check that its two AUR packages are there"
+  echo "    (setup does not build them: it prints the command for you to run)"
   echo "  - write module and udev settings, and add a block to your Hyprland environment file"
   echo "    (a file or block that is already there is left as it is)"
   echo "  - show the monitors.lua lines for your dock screens, for you to add if they do not appear"
@@ -275,8 +276,8 @@ cmd_setup() {
     run_step "install missing prerequisites" "$SCRIPTS/displaylink-prereqs.sh" || stop_flow
   fi
 
-  step "Install the driver" "Installs evdi-dkms (builds a kernel module, takes a minute or two) and displaylink, and starts the service once. It is not enabled: the package starts it when a dock appears."
-  run_step "install the driver packages" "$SCRIPTS/displaylink-install.sh" || stop_flow
+  step "Install the driver" "Installs dkms, usbutils and the kernel headers, then checks for evdi-dkms and displaylink. If either is missing, it prints the yay command for another terminal and waits for you."
+  run_step "check the driver packages" "$SCRIPTS/displaylink-install.sh" || stop_flow
 
   step "Configure Hyprland and the system" "Stable GPU names, early loading of evdi, the Hyprland environment, and the monitor lines to add for the dock (monitors.lua is not edited)."
   run_step "write the settings" "$SCRIPTS/displaylink-configure.sh" || stop_flow

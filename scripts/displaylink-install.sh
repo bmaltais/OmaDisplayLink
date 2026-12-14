@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Install evdi + DisplayLink userspace on Omarchy.
+# Install what the DisplayLink driver needs from the Arch repos, then check that the driver packages are
+# there. Those two come from the AUR, which this script never builds: it prints the command for you.
 set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=lib.sh
@@ -25,21 +26,40 @@ fi
 
 omarchy pkg add dkms usbutils ${header_pkg:-}
 
-# pacman -Q also answers for a package that provides evdi-dkms (evdi-dkms-git does).
-if pacman -Q evdi-dkms >/dev/null 2>&1; then
-  omarchy pkg aur add displaylink
-else
-  echo "Building evdi-dkms and displaylink from the AUR (this can take a minute)…"
-  omarchy pkg aur add evdi-dkms displaylink
-fi
+# pacman -T lists what is missing and honours provides (evdi-dkms-git counts for evdi-dkms).
+missing=()
+driver_missing() {
+  mapfile -t missing < <(pacman -T evdi-dkms displaylink || true)
+  ((${#missing[@]}))
+}
 
-need_sudo
-# Not enabled: the package's udev rule starts the service when a dock appears. This one start covers a
-# dock that is already plugged in.
-sudo systemctl start displaylink.service ||
-  echo "Could not start displaylink.service (is it masked?). Unless it is masked, the package's udev rule starts it when a dock appears." >&2
-echo
-systemctl --no-pager --full status displaylink.service || true
+if driver_missing; then
+  cat <<TEXT
+
+The driver packages are in the AUR. Setup does not build them, because it cannot check what an AUR recipe
+does. Missing: ${missing[*]}
+
+In another terminal, run:
+  yay -S ${missing[*]}
+  sudo systemctl start displaylink.service
+yay shows each recipe before it builds it. Please read them: they are not checked by this plugin.
+  https://aur.archlinux.org/packages/evdi-dkms
+  https://aur.archlinux.org/packages/displaylink
+The second command is for a dock that is already plugged in; otherwise the package starts the service
+when a dock appears.
+
+TEXT
+  while true; do
+    read -r -p "Press Enter when that is done, and setup checks again. " || {
+      echo >&2
+      echo "No answer to read. Setup stops here: run it again once the packages are installed, and it carries on." >&2
+      exit 1
+    }
+    driver_missing || break
+    echo "Still missing: ${missing[*]}"
+  done
+fi
+echo "The DisplayLink driver packages are installed."
 echo
 echo "Next: ./scripts/displaylink-configure.sh"
 echo "Then reboot with the hub plugged into a USB 3 port."

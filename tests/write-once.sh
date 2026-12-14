@@ -94,11 +94,37 @@ cp "$work/dotfile" "$work/original"
 append
 check "BEGIN without END: nothing written" "yes 1" "$(same "$work/dotfile" "$work/original") ${#KEPT[@]}"
 
+# Anything that is not a regular file or a link to one is left alone and listed, and nothing blocks on it.
 rm -f -- "${env:?}"
+ln -s "$work/nowhere" "$env"
+timeout 5 bash -c 'source "$1"; append_env_block "$2" "$3"' _ "$repo/scripts/lib.sh" "$env" "$work/block" >/dev/null 2>&1
+check "a dangling env symlink stays, its target is not created, and it is listed" "0 $work/nowhere no" \
+  "$? $(readlink "$env") $([[ -e $work/nowhere ]] && echo yes || echo no)"
+append
+check "(listed)" 1 "${#KEPT[@]}"
+
+rm -f -- "${env:?}"
+mkfifo "$env"
+timeout 5 bash -c 'source "$1"; append_env_block "$2" "$3"' _ "$repo/scripts/lib.sh" "$env" "$work/block" >/dev/null 2>&1
+check "a FIFO as the env file returns at once" 0 $?
+timeout 5 bash -c 'source "$1"; earlier_setup || :' _ "$repo/scripts/lib.sh"
+check "earlier_setup does not block on a FIFO" 0 $?
+append
+check "(listed)" "$env" "${KEPT[*]}"
+rm -f -- "${env:?}"
+
 mkdir "$env"
 append
-check "a failed append fails" 1 $?
+check "a folder as the env file is left alone and listed" "0 1" "$? ${#KEPT[@]}"
 rmdir "$env"
+
+# A real failure still fails: the folder for the file cannot be made.
+env_ok=$env
+touch "$work/notafolder"
+env=$work/notafolder/uwsm/env-hyprland
+append
+check "a failed append fails" 1 $?
+env=$env_ok
 ln -s "$work/dotfile" "$env"
 
 # Uninstall: a setup file, one of each leftover, the user's files, state files and the old hook.
@@ -119,6 +145,13 @@ check "only the plugin's state files go" mine "$(ls "$XDG_STATE_HOME/OmaDisplayL
 check "commands: remove the setup file, restore only .omadl-orig" 2 "$(grep -cE '^  sudo (rm|mv -i) ' <<<"$out")"
 check "the other copies are listed without a command" 3 "$(grep -cE '^  /.*evdi\.conf\.(omadl-old\.1|omadl-new|bak\.1)$' <<<"$out")"
 check "the old hook stays and is named" yes "$([[ -e $(legacy_hook) ]] && grep -qF "rm $(legacy_hook)" <<<"$out" && echo yes)"
+
+# A FIFO as monitors.lua must not block uninstall.
+rm -f -- "$(monitors_file)"
+mkfifo "$(monitors_file)"
+timeout 5 "$repo/scripts/displaylink-uninstall.sh" >/dev/null
+check "uninstall does not block on a FIFO monitors.lua" 0 $?
+rm -f -- "$(monitors_file)"
 
 printf 'mine\n' >"$work/dotfile"
 : >"$(monitors_file)"
