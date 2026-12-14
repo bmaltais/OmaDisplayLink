@@ -8,7 +8,7 @@ If your DisplayLink screens show **no signal**, stay at **0x0**, or Hyprland log
 >
 > This is an independent community project. It is not affiliated with or endorsed by Omarchy, Hyprland, Synaptics/DisplayLink, or any dock vendor.
 
-![OmaDisplayLink: guided setup in a terminal, and the bar card in its four states](preview.png)
+![OmaDisplayLink: guided setup in a terminal, and the bar card in three states](preview.png)
 
 ## Install
 
@@ -26,7 +26,7 @@ DisplayLink docks are not ordinary USB-C or DisplayPort docks. They send video o
 
 - **A bar icon and a card** that say whether the dock is working and offer the one thing to do next: set up, log out to finish, repair, reinstall or uninstall.
 - **Guided setup** in a visible terminal: numbered steps, a plain-language line for each, and a question before anything changes.
-- **On NVIDIA**, nothing extra: Aquamarine 0.16.0 and newer (Hyprland's backend library) carries the CPU-copy fallback from [hyprwm/aquamarine#279](https://github.com/hyprwm/aquamarine/pull/279) that evdi outputs need. On an older Aquamarine the card offers **Update Omarchy** (or says to try later while the Arch mirror has no 0.16.0 yet).
+- **On NVIDIA**, nothing extra: Aquamarine 0.16.0 and newer (Hyprland's backend library) carries the CPU-copy fallback from [hyprwm/aquamarine#279](https://github.com/hyprwm/aquamarine/pull/279) that evdi outputs need. On an older Aquamarine the card says to run `omarchy update` yourself and log out and back in (or to try later while the Arch mirror has no 0.16.0 yet). The plugin never runs `omarchy update`: it also updates AUR packages without asking.
 - An **uninstall** that edits none of your files and lists what to delete by hand, a **diagnostic report** you can paste into an issue, and a **benchmark** of what the DisplayLink path costs.
 
 Everything is a plain shell script you can read, and every change has a documented undo.
@@ -76,7 +76,7 @@ Each step has a title, a line saying what it does, and a check mark when it is d
 | 1. Check this machine | Looks at your GPU, dock and kernel headers. Changes nothing | seconds |
 | 2. Snapshot | The optional system snapshot | seconds |
 | 3. Check build tools and helpers | Installs anything missing that the next steps need (on stock Omarchy usually just `usbutils`) | seconds |
-| 4. Install the driver | Builds `evdi-dkms` (a kernel module) and installs `displaylink` from the AUR, then starts the service once. The service is not enabled: the package starts it when a dock appears | a minute or two |
+| 4. Install the driver | Installs `dkms`, `usbutils` and the kernel headers, then checks for `evdi-dkms` and `displaylink` (AUR). If either is missing, it prints the `yay` command to run in another terminal and waits for you. Setup builds no AUR package itself | seconds, plus your build |
 | 5. Configure Hyprland and the system | Stable GPU names, early loading of evdi (each only where no file is there yet), the Hyprland environment block (appended only if there is none), and the `monitors.lua` lines for you to add | seconds |
 | 6. Finish | Marks setup as waiting for a login | seconds |
 
@@ -101,7 +101,7 @@ The icon tells you the state without opening anything:
 
 ![The five icon states: not installed, no dock, working, needs attention, log out to finish](docs/images/icon-states.png)
 
-If it turns **orange or red**, open the card: it says in a sentence what is wrong and offers the fix when there is one (for example **Update Omarchy** when Aquamarine is too old for NVIDIA, or **Reinstall** after a kernel update). **Copy report** puts a sanitized report on your clipboard to paste into a [GitHub issue](https://github.com/bmaltais/OmaDisplayLink/issues). If a screen shows "no signal" while the card says it is active, check the monitor's input source and cable first.
+If it turns **orange or red**, open the card: it says in a sentence what is wrong and offers the fix when there is one (for example **Reinstall** after a kernel update; when Aquamarine is too old for NVIDIA it says to run `omarchy update` yourself). **Copy report** puts a sanitized report on your clipboard to paste into a [GitHub issue](https://github.com/bmaltais/OmaDisplayLink/issues). If a screen shows "no signal" while the card says it is active, check the monitor's input source and cable first.
 
 ### Later: reinstall and uninstall
 
@@ -177,4 +177,4 @@ DisplayLink Omarchy, DisplayLink Hyprland, DisplayLink Arch Linux, DisplayLink W
 
 ## License
 
-[MIT](LICENSE). The `displaylink` driver is proprietary and installed from the AUR under its own license.
+[MIT](LICENSE). The `displaylink` driver is proprietary and comes from the AUR, installed by you, under its own license.

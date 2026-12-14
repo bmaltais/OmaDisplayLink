@@ -92,7 +92,7 @@ relogin_pending() {
 # Prints "<kind>|<action>|<message>". Kinds: unconfigured (driver or settings missing), pending (setup done, waiting
 # for a login), idle (no dock plugged in), ok (dock screens active), attention (something is wrong),
 # updating (a problem seen while pacman or dkms is running, so probably not a real one).
-# The action is what the card should offer: setup, relogin, reinstall, service, update, or nothing.
+# The action is what the card should offer: setup, relogin, reinstall, service, or nothing.
 compute_status() {
   if demo; then
     # Line 1 of the demo file is the state; line 2, if any, the action the card should offer.
@@ -145,7 +145,8 @@ compute_status() {
       echo "attention||Aquamarine $("$SCRIPTS/displaylink-gpu.sh" --version) cannot drive dock screens on NVIDIA. The Arch mirror has no 0.16.0 yet (as of the last package sync); try again later."
       return
     fi
-    echo "attention|update|Aquamarine $("$SCRIPTS/displaylink-gpu.sh" --version) cannot drive dock screens on NVIDIA; 0.16.0 or newer can. Run omarchy update."
+    # No action: omarchy update also updates AUR packages without asking, so the plugin never runs it.
+    echo "attention||Aquamarine $("$SCRIPTS/displaylink-gpu.sh" --version) cannot drive dock screens on NVIDIA; 0.16.0 or newer can. Run omarchy update yourself, then log out and back in."
     return
   fi
   local connected enabled
@@ -171,11 +172,13 @@ cmd_status() {
       mkdir -p "$(dirname "$STATUS_FILE")"
       # Line 1 is the state, line 2 the sentence the bar shows, line 3 the action the card offers. Only
       # rewrite when it changed, so the bar is not told to redraw for nothing. The JSON on stdout is for the service.
-      [[ $(cat "$STATUS_FILE" 2>/dev/null || true) == "$kind"$'\n'"$message"$'\n'"$action" ]] || printf '%s\n%s\n%s' "$kind" "$message" "$action" >"$STATUS_FILE"
+      local current=""
+      [[ ! -f $STATUS_FILE ]] || current="$(<"$STATUS_FILE")"
+      [[ $current == "$kind"$'\n'"$message"$'\n'"$action" ]] || printf '%s\n%s\n%s' "$kind" "$message" "$action" | write_state "$STATUS_FILE" || true
       # A dock is plugged in and nothing is installed: say so once, so the icon is not the only hint.
       if ! demo && [[ $kind == unconfigured && $message == "A DisplayLink dock"* && ! -f $NOTIFIED_FILE ]]; then
         mkdir -p "$STATE_DIR"
-        : >"$NOTIFIED_FILE"
+        write_state "$NOTIFIED_FILE" </dev/null || true
         omarchy-notification-send "DisplayLink dock detected" "Click the DisplayLink icon in the bar to set it up." 2>/dev/null || true
       fi
       jq -nc --arg kind "$kind" --arg action "$action" --arg message "$message" '{kind: $kind, action: $action, message: $message}'
@@ -246,7 +249,8 @@ cmd_setup() {
   echo "OmaDisplayLink setup"
   echo
   echo "This will:"
-  echo "  - install the DisplayLink driver packages (evdi-dkms and displaylink, from the AUR)"
+  echo "  - install what the driver needs from the Arch repos, and check that its two AUR packages are there"
+  echo "    (setup does not build them: it prints the command for you to run)"
   echo "  - write module and udev settings, and add a block to your Hyprland environment file"
   echo "    (a file or block that is already there is left as it is)"
   echo "  - show the monitors.lua lines for your dock screens, for you to add if they do not appear"
@@ -275,10 +279,10 @@ cmd_setup() {
     run_step "install missing prerequisites" "$SCRIPTS/displaylink-prereqs.sh" || stop_flow
   fi
 
-  step "Install the driver" "Installs evdi-dkms (builds a kernel module, takes a minute or two) and displaylink, and starts the service once. It is not enabled: the package starts it when a dock appears."
-  run_step "install the driver packages" "$SCRIPTS/displaylink-install.sh" || stop_flow
+  step "Install the driver" "Installs the kernel headers and dkms, then checks the two AUR driver packages. If one is missing, it says what to run."
+  run_step "check the driver packages" "$SCRIPTS/displaylink-install.sh" || stop_flow
 
-  step "Configure Hyprland and the system" "Stable GPU names, early loading of evdi, the Hyprland environment, and the monitor lines to add for the dock (monitors.lua is not edited)."
+  step "Configure Hyprland and the system" "Stable GPU names, early loading of evdi, the Hyprland environment, and monitor lines for you to add."
   run_step "write the settings" "$SCRIPTS/displaylink-configure.sh" || stop_flow
 
   step "Finish" "If the dock screens are not active yet, you log out and back in with it attached; if they already are, nothing more is needed."
@@ -289,7 +293,7 @@ cmd_setup() {
     return 0
   fi
   local note="$STATE_DIR/to-merge"
-  if ((!SIMULATE)) && [[ -s $note ]]; then
+  if ((!SIMULATE)) && [[ -f $note && -s $note ]]; then
     echo "  ! Left for you to do by hand (also saved in $note):"
     sed 's/^/      /' "$note"
   fi
@@ -301,7 +305,7 @@ cmd_setup() {
     return 0
   elif ((!SIMULATE)); then
     mkdir -p "$STATE_DIR"
-    : >"$PENDING_FILE"
+    write_state "$PENDING_FILE" </dev/null || true
   fi
   cmd_status --write >/dev/null || true
   step_ok "setup finished"
@@ -352,17 +356,6 @@ cmd_repair() {
   echo "$message"
   echo
   case "$action" in
-    update)
-      echo "This runs omarchy update, which brings Aquamarine to 0.16.0 or newer. It can take a while and"
-      echo "asks for your password. Log out and back in afterwards."
-      echo
-      demo && { echo "Demo: nothing is changed."; return 0; }
-      gum confirm "Run omarchy update now?" || exit 130
-      omarchy update || exit 1
-      # The running Hyprland still has the old library loaded, so the screens need a new login.
-      mkdir -p "$STATE_DIR"
-      : >"$PENDING_FILE"
-      ;;
     service)
       echo "This restarts displaylink.service (the DisplayLink driver process). It asks for your password."
       echo

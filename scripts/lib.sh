@@ -15,8 +15,23 @@ state_dir() { echo "${XDG_STATE_HOME:-$HOME/.local/state}/OmaDisplayLink"; }
 # The env block is what configure writes outside /etc, so it says an earlier setup ran here.
 env_file() { echo "${XDG_CONFIG_HOME:-$HOME/.config}/uwsm/env-hyprland"; }
 monitors_file() { echo "${XDG_CONFIG_HOME:-$HOME/.config}/hypr/monitors.lua"; }
+# Something is at PATH that is not a regular file or a link to one (a dangling link, a folder, a FIFO).
+# A user file in that state is neither read nor written: a FIFO would block the reader.
+odd_target() { [[ -e $1 || -L $1 ]] && [[ ! -f $1 ]]; }
+# write_state FILE: stdin becomes the plugin's own state FILE, in place (the bar watches the file). Refuses a link
+# or anything that is not a plain file, so a stray link is not followed and a FIFO does not block the write.
+write_state() {
+  if [[ -L $1 ]] || [[ -e $1 && ! -f $1 ]]; then
+    echo "Not writing $1: it is a link or not a regular file." >&2
+    return 1
+  fi
+  # An absent file is created with O_EXCL, which follows no link that appeared since the check.
+  if [[ -e $1 ]]; then cat >"$1"; else (set -o noclobber && cat >"$1"); fi
+}
 earlier_setup() {
-  grep -qsE '^# BEGIN (OmaDisplayLink|omarchy-setup displaylink)' "$(env_file)"
+  local file
+  file="$(env_file)"
+  [[ -f $file ]] && grep -qsE '^# BEGIN (OmaDisplayLink|omarchy-setup displaylink)' "$file"
 }
 
 need_cmd() {
@@ -84,13 +99,22 @@ put_new() {
 
 # append_env_block FILE BLOCK: append the contents of BLOCK to FILE, creating it if absent, unless FILE
 # already has a marked block. Appending keeps the file's inode, ACL and any symlink. FILE is never
-# rewritten: a block that differs is left for the user to merge.
+# rewritten: a block that differs is left for the user to merge. Anything that is not a regular file
+# or a link to one, or is not writable, is left alone and listed.
 append_env_block() {
   local file="$1" block current sep=""
   block="$(cat -- "$2")" || return 1
+  if odd_target "$file"; then
+    leave_alone "$file" "it is not a regular file, or a link to one" "$2"
+    return 0
+  fi
   if grep -qsE '^# BEGIN (OmaDisplayLink|omarchy-setup displaylink)' "$file"; then
     current="$(sed -nE '/^# BEGIN (OmaDisplayLink|omarchy-setup displaylink)/,/^# END (OmaDisplayLink|omarchy-setup displaylink)/p' "$file")"
     [[ $current == "$block" ]] || leave_alone "$file" "it already has a block that differs" "$2"
+    return 0
+  fi
+  if [[ -e $file && ! -w $file ]]; then
+    leave_alone "$file" "it is not writable" "$2"
     return 0
   fi
   if [[ -s $file ]]; then
@@ -98,7 +122,10 @@ append_env_block() {
     # The last line may have no newline; the block must not be glued to it.
     [[ -z $(tail -c1 -- "$file") ]] || sep=$'\n\n'
   fi
-  mkdir -p -- "$(dirname -- "$file")" && printf '%s%s\n' "$sep" "$block" >>"$file" || return 1
+  # noclobber creates with O_EXCL, which follows no link that appeared since the check above.
+  mkdir -p -- "$(dirname -- "$file")" || return 1
+  [[ -e $file ]] || (set -o noclobber && : >"$file") || return 1
+  printf '%s%s\n' "$sep" "$block" >>"$file" || return 1
   echo "Added the OmaDisplayLink block to $file"
 }
 

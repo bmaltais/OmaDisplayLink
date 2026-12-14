@@ -86,7 +86,7 @@ PKG_INSTALLED="aquamarine" expect "DisplayLink not installed: not stale" 1 --sta
 SYNC_VERSION=0.15.1 expect "mirror still 0.15.1: behind" 0 --mirror-behind
 SYNC_VERSION=0.16.0 expect "mirror has 0.16.0: not behind" 1 --mirror-behind
 SYNC_VERSION=0.17.2 expect "mirror has 0.17.2: not behind" 1 --mirror-behind
-SYNC_VERSION="" expect "no sync database entry: not behind (offer the update)" 1 --mirror-behind
+SYNC_VERSION="" expect "no sync database entry: not behind (the message says to update)" 1 --mirror-behind
 expect "bad mode: exit 2" 2 --bogus
 
 PATH="$work/bin:$PATH" AQ_VERSION=0.15.1 out=$("$gpu" --version)

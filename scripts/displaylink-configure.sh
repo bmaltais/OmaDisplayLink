@@ -25,6 +25,19 @@ need_sudo
 merge_note="$(state_dir)/to-merge"
 rm -f "${merge_note:?}"
 
+# The env block goes first, so nothing on the system has changed when the user's file is looked at.
+block_file="$(mktemp)"
+{
+  echo "# BEGIN OmaDisplayLink"
+  cat "$CONF/env-hyprland.example"
+  if (( NO_MODIFIERS )); then
+    echo 'export AQ_NO_MODIFIERS=1'
+  fi
+  echo "# END OmaDisplayLink"
+} >"$block_file"
+append_env_block "$(env_file)" "$block_file"
+rm -f "${block_file:?}"
+
 pci="$(primary_gpu_pci || true)"
 tmp_rules="$(mktemp)"
 {
@@ -57,18 +70,6 @@ if ((${#CREATED[@]})); then
   sudo systemctl daemon-reload
 fi
 
-block_file="$(mktemp)"
-{
-  echo "# BEGIN OmaDisplayLink"
-  cat "$CONF/env-hyprland.example"
-  if (( NO_MODIFIERS )); then
-    echo 'export AQ_NO_MODIFIERS=1'
-  fi
-  echo "# END OmaDisplayLink"
-} >"$block_file"
-append_env_block "$(env_file)" "$block_file"
-rm -f "${block_file:?}"
-
 # Prints only the hl.monitor lines for evdi outputs that monitors.lua does not mention yet.
 # Existing lines (including disabled = true) are left alone. Notes go to stderr.
 suggest_monitors() {
@@ -82,7 +83,7 @@ except Exception as e:
     print(f"could not read hyprctl monitors: {e}", file=sys.stderr)
     raise SystemExit(0)
 
-text = open(path).read() if os.path.exists(path) else ""
+text = open(path).read() if os.path.isfile(path) else ""
 code = [l for l in text.splitlines() if not l.lstrip().startswith("--")]
 configured = set()
 right = 0.0
@@ -148,7 +149,7 @@ if ((${#KEPT[@]})); then
 fi
 if [[ -n $MERGE ]]; then
   mkdir -p "$(state_dir)"
-  printf '%s' "$MERGE" >"$merge_note"
+  printf '%s' "$MERGE" | write_state "$merge_note" || true
 fi
 
 echo

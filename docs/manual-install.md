@@ -8,7 +8,7 @@ cd OmaDisplayLink
 
 ./scripts/displaylink-detect.sh                   # what does this machine look like?
 ./scripts/displaylink-prereqs.sh                  # install anything the next steps need (--check only lists)
-./scripts/displaylink-install.sh                  # evdi-dkms + displaylink driver
+./scripts/displaylink-install.sh                  # headers + dkms; prints the yay command for evdi-dkms + displaylink
 ./scripts/displaylink-configure.sh                # settings; prints the monitors.lua lines to add if needed
 ```
 

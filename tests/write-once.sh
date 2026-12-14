@@ -68,6 +68,7 @@ printf '# BEGIN OmaDisplayLink\nnew\n# END OmaDisplayLink\n' >"$work/block"
 append() { KEPT=() MERGE=""; append_env_block "$env" "$work/block" >/dev/null 2>&1; }
 same() { cmp -s "$1" "$2" && echo yes || echo no; }
 
+
 append
 check "an absent env file is created with the block" "0 yes" "$? $(same "$env" "$work/block")"
 append
@@ -94,12 +95,79 @@ cp "$work/dotfile" "$work/original"
 append
 check "BEGIN without END: nothing written" "yes 1" "$(same "$work/dotfile" "$work/original") ${#KEPT[@]}"
 
+# Anything that is not a regular file or a link to one is left alone and listed, and nothing blocks on it.
 rm -f -- "${env:?}"
+ln -s "$work/nowhere" "$env"
+timeout 5 bash -c 'source "$1"; append_env_block "$2" "$3"' _ "$repo/scripts/lib.sh" "$env" "$work/block" >/dev/null 2>&1
+check "a dangling env symlink stays, its target is not created, and it is listed" "0 $work/nowhere no" \
+  "$? $(readlink "$env") $([[ -e $work/nowhere ]] && echo yes || echo no)"
+append
+check "(listed)" 1 "${#KEPT[@]}"
+
+rm -f -- "${env:?}"
+mkfifo "$env"
+timeout 5 bash -c 'source "$1"; append_env_block "$2" "$3"' _ "$repo/scripts/lib.sh" "$env" "$work/block" >/dev/null 2>&1
+check "a FIFO as the env file returns at once" 0 $?
+timeout 5 bash -c 'source "$1"; earlier_setup || :' _ "$repo/scripts/lib.sh"
+check "earlier_setup does not block on a FIFO" 0 $?
+append
+check "(listed)" "$env" "${KEPT[*]}"
+rm -f -- "${env:?}"
+
 mkdir "$env"
 append
-check "a failed append fails" 1 $?
+check "a folder as the env file is left alone and listed" "0 1" "$? ${#KEPT[@]}"
 rmdir "$env"
+
+# An env file that cannot be written is left alone and listed (root ignores permissions, so skipped there).
+if ((EUID != 0)); then
+  printf 'mine\n' >"$work/ro"
+  chmod 444 "$work/ro"
+  ln -s "$work/ro" "$env"
+  append
+  check "a read-only env file stays as it is and is listed" "0 mine 1" "$? $(cat "$work/ro") ${#KEPT[@]}"
+  rm -f -- "${env:?}"
+  chmod 644 "$work/ro"
+fi
+
+# A link that appears after the check is not followed (the create is exclusive).
+mkdir() { command mkdir "$@" && ln -s "$work/nowhere" "$env"; }
+append
+rc=$?
+unset -f mkdir
+check "a link planted after the check is not followed: fails, target not created" "1 no" "$rc $([[ -e $work/nowhere ]] && echo yes || echo no)"
+rm -f -- "${env:?}"
+
+# A real failure still fails: the folder for the file cannot be made.
+env_ok=$env
+touch "$work/notafolder"
+env=$work/notafolder/uwsm/env-hyprland
+append
+check "a failed append fails" 1 $?
+env=$env_ok
 ln -s "$work/dotfile" "$env"
+
+# State files (the status the bar shows, markers): written in place; a link or a FIFO is refused, not followed.
+st=$work/cache/status
+mkdir -p "$work/cache"
+printf 'ok\nfine\n' | write_state "$st"
+inode=$(stat -c %i "$st")
+printf 'attention\nbad\n' | write_state "$st"
+check "state: created, then rewritten in place" "attention bad $inode" "$(head -n1 "$st") $(sed -n 2p "$st") $(stat -c %i "$st")"
+rm -f -- "$st"
+ln -s "$work/nowhere" "$st"
+printf 'x\n' | write_state "$st" 2>/dev/null
+check "state: a dangling link is refused, target not created" "1 no" "$? $([[ -e $work/nowhere ]] && echo yes || echo no)"
+rm -f -- "$st"
+ln -s "$work/dotfile" "$st"
+cp "$work/dotfile" "$work/original"
+printf 'x\n' | write_state "$st" 2>/dev/null
+check "state: a link to a file is refused too, the file stays" "1 yes" "$? $(same "$work/dotfile" "$work/original")"
+rm -f -- "$st"
+mkfifo "$st"
+printf 'x\n' | timeout 5 bash -c 'source "$1"; write_state "$2"' _ "$repo/scripts/lib.sh" "$st" 2>/dev/null
+check "state: a FIFO is refused at once" 1 $?
+rm -f -- "$st"
 
 # Uninstall: a setup file, one of each leftover, the user's files, state files and the old hook.
 mkdir -p "$OMADL_ETC/modprobe.d" "$XDG_STATE_HOME/OmaDisplayLink" "$XDG_CONFIG_HOME/hypr" "$(dirname "$(legacy_hook)")"
@@ -119,6 +187,13 @@ check "only the plugin's state files go" mine "$(ls "$XDG_STATE_HOME/OmaDisplayL
 check "commands: remove the setup file, restore only .omadl-orig" 2 "$(grep -cE '^  sudo (rm|mv -i) ' <<<"$out")"
 check "the other copies are listed without a command" 3 "$(grep -cE '^  /.*evdi\.conf\.(omadl-old\.1|omadl-new|bak\.1)$' <<<"$out")"
 check "the old hook stays and is named" yes "$([[ -e $(legacy_hook) ]] && grep -qF "rm $(legacy_hook)" <<<"$out" && echo yes)"
+
+# A FIFO as monitors.lua must not block uninstall.
+rm -f -- "$(monitors_file)"
+mkfifo "$(monitors_file)"
+timeout 5 "$repo/scripts/displaylink-uninstall.sh" >/dev/null
+check "uninstall does not block on a FIFO monitors.lua" 0 $?
+rm -f -- "$(monitors_file)"
 
 printf 'mine\n' >"$work/dotfile"
 : >"$(monitors_file)"
